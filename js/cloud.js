@@ -51,7 +51,7 @@ function authHtml(mode, msg = '', ok = false) {
         <label>Senha</label><input name="pass" type="password" autocomplete="new-password" minlength="6" required placeholder="Pelo menos 6 caracteres">
         <label>Repita a senha</label><input name="pass2" type="password" autocomplete="new-password" minlength="6" required>
         <button class="primary wide">Criar conta</button>
-        <p class="muted small">Você vai receber um e-mail para confirmar a conta antes do primeiro acesso.</p></form>`,
+        <p class="muted small">A conta é criada na hora e você já entra. Use um e-mail real: ele serve para recuperar a senha.</p></form>`,
     esqueci: `<form data-authf="esqueci">
         <h3>Recuperar senha</h3>
         <label>E-mail da conta</label><input name="email" type="email" autocomplete="email" required>

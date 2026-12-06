@@ -36,7 +36,7 @@ Descrições são **resumos escritos de memória** (não o texto dos livros). Ca
 - Aventuras/campanhas: grupo, teste em grupo, iniciativa com ordem de turnos, monstros/NPCs com ataque, descanso em grupo, anotações.
 - Importar/exportar JSON (personagem ou backup completo).
 - **Celular e tablet:** abaixo de 1100 px aparece uma barra superior com "Fichas" (lista de personagens/campanhas) e "Dados" (bandeja e ficha rápida), que abrem como gavetas; o painel de dados vira gaveta à direita. Abaixo de 860 px a lista lateral também vira gaveta, a página inteira rola, as abas ficam grudadas no topo e roláveis na horizontal. Abaixo de 600 px: cabeçalho compacto, campos em uma coluna, botões com área de toque maior, grupo da aventura em cartões, janela de rolagem na largura da tela. Dicas: um toque mostra, tocar fora esconde.
-- **Site**: cadastro com confirmação por e-mail, login, campanhas separadas, mestre (admin) vê e edita tudo, jogador vê só os próprios personagens e as campanhas em que entrou. **Só o mestre libera subida de nível.**
+- **Site**: cadastro **sem confirmação por e-mail** (a conta é criada e já entra; decisão do usuário em 06/12/2026), login, campanhas separadas, mestre (admin) vê e edita tudo, jogador vê só os próprios personagens e as campanhas em que entrou. **Só o mestre libera subida de nível.**
 
 ## Estrutura de arquivos
 
@@ -85,7 +85,7 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 - Banco: rodar `supabase/schema.sql` no SQL Editor do projeto Supabase. Depois, tornar o mestre admin:
   `update public.profiles set is_admin = true where email = 'EMAIL_DO_MESTRE';`
 - Em *Authentication → URL Configuration*, colocar a URL do GitHub Pages como **Site URL** e em **Redirect URLs** (para o link de confirmação de e-mail voltar ao site).
-- Confirmação por e-mail: ligada por padrão no Supabase (*Authentication → Providers → Email → Confirm email*). O servidor de e-mail gratuito do Supabase envia poucos e-mails por hora; para um grupo grande, configurar SMTP próprio.
+- Confirmação por e-mail: **desligada** (*Authentication → Sign In / Providers → Confirm email*), a pedido do usuário. E-mail só é usado em "Esqueci minha senha" (limite grátis: 2 por hora). Para religar, ligar a opção de novo — o site já mostra o aviso de confirmação quando o Supabase não devolve sessão no cadastro.
 - `js/config.js` recebe a **Project URL** e a **anon public key** (são públicas por natureza; a segurança vem das regras RLS do banco).
 
 ### Regras de permissão (aplicadas no banco, não só na tela)
@@ -120,7 +120,7 @@ Atualizado em 06/12/2026 (versão 2.4.0 — imagem da campanha, descrição das 
 
 - **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (público desde 06/12/2026, autorizado pelo usuário; branch `main`).
 - **Site no ar:** https://financeiroesalqlab-jpg.github.io/anao-velho/ (GitHub Pages, publica sozinho a cada push na `main`, leva ~1 min).
-- **Supabase:** projeto "anao-velho" (ref `iptemigorbqukkdjuauw`, região us-east-1, plano grátis). Schema aplicado em 06/12/2026 (4 tabelas com RLS, 11 políticas, 4 gatilhos, tempo real em characters/campaigns). Chave usada: publishable (`js/config.js`). Auth: cadastro aberto, confirmação de e-mail ligada, Site URL = URL do GitHub Pages, Redirect URLs = Pages/** e http://localhost:5178/** (teste local). Nenhuma conta criada ainda: a primeira vira mestre.
+- **Supabase:** projeto "anao-velho" (ref `iptemigorbqukkdjuauw`, região us-east-1, plano grátis). Schema aplicado em 06/12/2026 (4 tabelas com RLS, 11 políticas, 4 gatilhos, tempo real em characters/campaigns). Chave usada: publishable (`js/config.js`). Auth: cadastro aberto, confirmação de e-mail **desligada** (06/12/2026), Site URL = URL do GitHub Pages, Redirect URLs = Pages/** e http://localhost:5178/** (teste local). Nenhuma conta criada ainda: a primeira vira mestre.
 - **Desktop 2.2.0:** empacotado em `dist\v2.2.0\Forja de Herois 5e-win32-x64\` (o app estava aberto e travou a pasta padrão).
   O atalho da Área de Trabalho ainda abre a 2.1.0 em `dist\Forja de Herois 5e-win32-x64\`; com o app fechado, `npm run build` atualiza a pasta padrão.
 - **Testes feitos:** modo local (todas as abas e aventura sem erros), bandeja de dados, retrato (lista, cabeçalho, Origem, Ficha, aventura),
