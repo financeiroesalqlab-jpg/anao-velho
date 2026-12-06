@@ -43,6 +43,12 @@ function advSplit(a) {
   sec.maps = maps.filter(m => !m.shown);
   pub.maps = maps.filter(m => m.shown).map(m => { const hid = (m.marks || []).filter(k => !k.shown); if (hid.length) sec.marks[m.id] = hid; return Object.assign({}, m, { marks: (m.marks || []).filter(k => k.shown) }); });
   if (pub.req) { sec.reqDc = pub.req.dc || 0; if (!pub.req.showDc) pub.req.dc = 0; }
+  if (pub.tarokka && pub.tarokka.slots) {   // leitura de Tarokka: jogadores só recebem as cartas reveladas
+    sec.tarokka = pub.tarokka;
+    const slots = {};
+    Object.entries(pub.tarokka.slots).forEach(([k, v]) => { slots[k] = v.shown ? v : { shown: false }; });
+    pub.tarokka = { at: pub.tarokka.at, slots };
+  }
   return { pub, sec };
 }
 function advMerge(a, sec) {
@@ -53,6 +59,7 @@ function advMerge(a, sec) {
   a.maps = (a.maps || []).concat(sec.maps || []).sort((x, y) => x.at - y.at);
   a.maps.forEach(m => { const hid = (sec.marks || {})[m.id]; if (hid) m.marks = (m.marks || []).concat(hid); });
   if (a.req && sec.reqDc) a.req.dc = sec.reqDc;
+  if (sec.tarokka) a.tarokka = sec.tarokka;
   return a;
 }
 const genCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');

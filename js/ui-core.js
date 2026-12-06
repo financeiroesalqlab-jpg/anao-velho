@@ -310,6 +310,7 @@ function renderSide() {
       ${!CLOUD ? '<button class="ghost wide" data-act="newAdv">+ Nova aventura</button>' : isAdmin() ? '<button class="ghost wide" data-act="newAdv">+ Nova campanha</button>' : '<button class="ghost wide" data-act="joinCamp">+ Entrar numa campanha</button>'}
     </div>
     ${cloudFoot()}
+    ${typeof canInstall === 'function' && canInstall() ? `<button class="install-btn" data-act="installApp">${icon('char')} Instalar como aplicativo</button>` : ''}
     <div class="side-foot">
       <button class="ghost" data-act="importFile"${tipText('Importar', 'Carrega um personagem (.json) ou um backup completo.')}>Importar</button>
       <button class="ghost" data-act="exportAll"${tipText('Backup', 'Salva todos os personagens e aventuras num único arquivo.')}>Backup</button>

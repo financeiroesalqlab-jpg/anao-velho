@@ -187,6 +187,9 @@ document.addEventListener('input', ev => {
   } else if (ds.ptext) {
     const p = ((curAdv() || {}).parts || []).find(x => x.id === ds.pid);
     if (p) { p[ds.ptext] = el.value; save(); }
+  } else if (ds.ttext) {
+    const a = curAdv(), sl = a && a.tarokka && a.tarokka.slots[ds.ttext];
+    if (sl) { sl.text = el.value; save(); }
   } else if (ds.atext) {
     const a = curAdv();
     if (a) { a[ds.atext] = el.value; save(); if (ds.atext === 'name') renderSide(); }
@@ -273,6 +276,33 @@ $('#importFile').addEventListener('change', async ev => {
   } catch { alert('Arquivo inválido.'); }
   ev.target.value = '';
 });
+
+// ---------------------------------------------------------------- instalar como aplicativo
+const WEB = /^https?:$/.test(location.protocol);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEv = null;
+function canInstall() { return WEB && !isStandalone(); }
+if (WEB && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEv = ev; });
+addEventListener('appinstalled', () => { installEv = null; toast('Aplicativo instalado. Ele aparece na tela inicial.'); renderSide(); });
+ACT.installApp = () => {
+  if (installEv) {
+    const ev = installEv; installEv = null;
+    ev.prompt();
+    ev.userChoice.catch(() => {});
+    return false;
+  }
+  const ios = isIOS();
+  openModal(`<h2>${icon('char')} Instalar o Anão Velho</h2>
+    <p>Instalado, o site abre como um aplicativo: ícone na tela inicial, tela cheia, sem a barra do navegador.</p>
+    ${ios ? `<ol class="inst-steps"><li>Abra este site no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (o quadrado com a seta para cima).</li><li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li></ol>`
+      : `<ol class="inst-steps"><li>Abra o menu do navegador (<b>⋮</b> no canto de cima, no Chrome).</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Confirme em <b>Instalar</b>.</li></ol>
+      <p class="muted small">No computador, o Chrome e o Edge mostram um ícone de instalar no fim da barra de endereço.</p>`}
+    <p class="muted small">As fichas continuam salvas na sua conta: o aplicativo e o site mostram os mesmos dados.</p>
+    <div class="foot"><button class="primary" data-act="closeModal">Entendi</button></div>`);
+  return false;
+};
 
 // ---------------------------------------------------------------- início
 indexData();

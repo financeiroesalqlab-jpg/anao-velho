@@ -1238,3 +1238,44 @@ body.map-full .map-inner { flex: none; margin: auto; }
 .dock-who b { color: var(--gold2); }
 /* número do nível centralizado (a regra .level-box > div dos botões transformava a bolinha em flex) */
 .level-box > .level-num { display: flex; align-items: center; justify-content: center; flex: none; max-width: none; line-height: 1; padding: 0; text-align: center; }
+
+/* instalar como aplicativo */
+.install-btn { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 12px 0; width: calc(100% - 24px); }
+.inst-steps { margin: 8px 0 12px; padding-left: 22px; line-height: 1.7; }
+
+/* Barovia: dias e Tarokka */
+.hero-clock { display: flex; align-items: center; gap: 6px; color: var(--gold, #d9a441); font-weight: 600; margin: 2px 0; }
+.hero-clock svg { width: 16px; height: 16px; }
+.clk.noite { background: linear-gradient(160deg, rgba(40,30,70,.55), transparent 70%), var(--panel); }
+.clk-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+.clk-day { font-family: var(--title); font-size: 1.25em; min-width: 70px; text-align: center; }
+.clk-times .chip svg { width: 15px; height: 15px; vertical-align: -2px; }
+.tk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 10px; }
+.tk-slot { display: grid; grid-template-columns: 104px 1fr; grid-template-areas: "h h" "c t"; gap: 8px 12px; padding: 10px; border: 1px solid var(--line, #3a3344); border-radius: 12px; background: rgba(0,0,0,.18); }
+.tk-slot.on { border-color: rgba(217,164,65,.55); }
+.tk-h { grid-area: h; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tk-h svg { width: 18px; height: 18px; color: var(--gold, #d9a441); }
+.tk-h small { flex-basis: 100%; color: var(--muted, #9a90a8); font-size: .8em; }
+.tk-txt { grid-area: t; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tk-txt textarea { min-height: 84px; }
+.tk-txt p { margin: 0; white-space: pre-wrap; }
+.tk-btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.tk-card { grid-area: c; width: 104px; aspect-ratio: 5 / 8; border-radius: 9px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; padding: 8px 5px; box-sizing: border-box; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+.tk-card.face { background: linear-gradient(170deg, #f3e6c4, #d9c48f); color: #2b1d12; border: 2px solid #8a6a2c; }
+.tk-card.face.high { background: linear-gradient(170deg, #3b1d2a, #1e1220); color: #f1dfb0; border-color: #b3283a; }
+.tk-card.face svg { width: 40px; height: 40px; opacity: .85; margin-bottom: 4px; }
+.tk-card b { font-size: .82em; line-height: 1.15; }
+.tk-card small { font-size: .66em; opacity: .7; font-style: italic; }
+.tk-card em { font-size: .62em; font-style: normal; text-transform: uppercase; letter-spacing: .06em; opacity: .7; margin-top: 3px; }
+.tk-n { position: absolute; top: 4px; left: 7px; font-weight: 700; font-size: .85em; }
+.tk-card.back { background: repeating-linear-gradient(45deg, #2a1830 0 6px, #22142a 6px 12px); border: 2px solid #5a3a6a; color: #b58ad0; }
+.tk-back svg { width: 34px; height: 34px; opacity: .7; }
+.tk-card.flip { animation: tkflip .6s ease-out; }
+@keyframes tkflip { from { transform: rotateY(90deg); } to { transform: rotateY(0); } }
+.tk-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+.dark-gifts summary { cursor: pointer; list-style: none; }
+.dark-gifts summary::-webkit-details-marker { display: none; }
+.dark-gifts summary h2 { margin: 0; }
+.dark-gifts[open] summary h2 { margin-bottom: 8px; }
+.dark-gifts textarea { min-height: 90px; width: 100%; }
+@media (max-width: 420px) { .adv-tabs > button { min-width: 0; padding-left: 2px; padding-right: 2px; } .tk-grid { grid-template-columns: 1fr; } .tk-slot { grid-template-columns: 92px 1fr; } .tk-card { width: 92px; } }

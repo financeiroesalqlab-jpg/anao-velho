@@ -92,17 +92,19 @@ function renderAdventure() {
   const fresh = lastView !== 'adv|' + a.id;
   lastView = 'adv|' + a.id;
   const nReq = CLOUD && !adm ? reqMine(a).length : 0;
-  const badge = { mesa: (cb.active ? '⚔' : '') || (nReq ? '!' : ''), mapa: '', historia: '', rolagens: '' };
+  const badge = { mesa: (cb.active ? '⚔' : '') || (nReq ? '!' : ''), mapa: '', historia: '', barovia: '', rolagens: '' };
   let body = '';
   if (tab === 'mesa') body = sceneCard(a) + reqBanner(a) + (cb.active ? initCard(a) : '') + reqCard(a) + partyCard(a) + `<div class="adv-cols">${cb.active ? '' : initCard(a)}${adm ? monstersCard(a) : ''}</div>`;
   else if (tab === 'mapa') body = mapCard(a);
   else if (tab === 'historia') body = partsCard(a) + journalCard(a) + docsCard(a) + (adm ? `<div class="card"><h2>${icon('lock')} Anotações do mestre <small class="muted">só você vê</small></h2>
       <textarea data-atext="notes" style="min-height:140px" placeholder="Pistas, segredos, tesouros, o que aconteceu na última sessão…">${esc(a.notes)}</textarea></div>` : '');
+  else if (tab === 'barovia') body = baroviaTab(a);
   else body = rollsCard(a);
   $('#main').innerHTML = `
   <header class="hero adv${S.ui.advOpts ? ' show-opts' : ''}" style="--cls:#b3283a">
     <div class="crest${a.image ? ' has-img' : ''}${adm ? '' : ' ro'}" ${adm ? 'data-act="advImgMenu"' : ''}${adm ? tipText(a.image ? 'Imagem da campanha' : 'Adicionar imagem', a.image ? 'Clique para ver maior, trocar ou remover a imagem.' : 'Clique para enviar uma imagem da campanha (JPG, PNG ou WebP). Ela é reduzida automaticamente.') : ''}>${advPic(a)}</div>
     <div class="hero-main">${adm ? `<input class="title-input" data-atext="name" value="${esc(a.name)}" placeholder="Nome da aventura">` : `<h1>${esc(a.name)}</h1>`}
+      ${a.clock ? `<p class="hero-clock">${icon(clkTime(a)[2])} ${esc(clockText(a))}</p>` : ''}
       <p>${members.length} personagem(ns)${adm ? ` · ${a.npcs.length} monstro(s)` : ''}${cb.active ? ` · combate na rodada ${cb.round}` : ''}</p>
       ${cloudAdvInfo(a)}
       ${adm ? `<button class="mini ghost adv-opts-btn" data-act="advOpts">${icon('cog')} ${S.ui.advOpts ? 'Fechar opções' : 'Ícone e opções'}</button>` : ''}
@@ -113,7 +115,7 @@ function renderAdventure() {
   <section id="content" class="adv-content adv-${tab}">${body}</section>`;
   if (fresh) { $('#main').scrollTop = 0; $('#content').scrollTop = 0; }
 }
-const ADV_TABS = [['mesa', 'Mesa', 'tabletop'], ['mapa', 'Mapa', 'map'], ['historia', 'História', 'book'], ['rolagens', 'Rolagens', 'dice']];
+const ADV_TABS = [['mesa', 'Mesa', 'tabletop'], ['mapa', 'Mapa', 'map'], ['historia', 'História', 'book'], ['barovia', 'Barovia', 'moon'], ['rolagens', 'Rolagens', 'dice']];
 
 const hpBar = (hp, max) => `<div class="hpbar"><i style="width:${max ? Math.max(0, Math.min(100, hp / max * 100)) : 0}%"></i><b>${hp}/${max}</b></div>`;
 const hpCtl = (kind, id) => `<span class="hpctl"><input type="number" min="0" placeholder="0" inputmode="numeric"><button class="mini danger" data-act="advHp" data-kind="${kind}" data-id="${id}" data-m="dmg"${tipText('Dano', 'Subtrai o valor digitado dos PV.')}>−</button><button class="mini heal" data-act="advHp" data-kind="${kind}" data-id="${id}" data-m="heal"${tipText('Cura', 'Soma o valor digitado aos PV.')}>+</button></span>`;

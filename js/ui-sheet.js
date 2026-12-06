@@ -96,6 +96,9 @@ TABS.caracteristicas = { label: 'Traços', icon: 'list', render(c, d) {
   <div class="card"><h2>${icon(k.icon || k.id)} Características de ${esc(k.name)}${d.sc ? ' — ' + esc(d.sc.name) : ''}</h2>
     ${Object.entries(byLvl).map(([lv, fs]) => `<h4>${ordinal(lv)} nível</h4>${fs.map(feat).join('')}`).join('')}</div>
   ${d.groups.filter(g => g.picked.length).map(g => `<div class="card"><h2>${icon('star')} ${esc(g.name)}</h2>${g.picked.map(n => { const o = g.options.find(x => x.n === n); return `<div class="trait"><b>${esc(n)}</b><p>${esc(o.d)}</p></div>`; }).join('')}</div>`).join('')}
+  <details class="card dark-gifts"${c.darkGifts ? ' open' : ''}><summary><h2>${icon('pentacle')} Dons Sombrios</h2></summary>
+    <p class="muted small">Pactos com os poderes sombrios de Barovia. Anote cada dom: o que ele dá e o preço que cobra.</p>
+    <textarea data-text="darkGifts" placeholder="Ex.: Dom de … — benefício: …; preço: …">${esc(c.darkGifts || '')}</textarea></details>
   ${next.length ? `<div class="card dim"><h2>${icon('up')} Próximo nível (${ordinal(d.L + 1)})</h2>${next.map(feat).join('')}</div>` : ''}`;
 } };
 
