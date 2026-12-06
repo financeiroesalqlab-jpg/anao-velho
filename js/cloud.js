@@ -626,6 +626,72 @@ async function uploadDocs(files, a) {
   render();
 }
 const docOpen = {};
+// ---------------------------------------------------------------- leitor de PDF dentro do app (pdf.js, para o Android)
+const vendorUrl = p => new URL('js/vendor/pdfjs/' + p, document.baseURI).href;
+let PDFJS = null, PDFV = null;
+async function pdfLib() {
+  if (!PDFJS) { PDFJS = await import(vendorUrl('pdf.min.js')); PDFJS.GlobalWorkerOptions.workerSrc = vendorUrl('pdf.worker.min.js'); }
+  return PDFJS;
+}
+async function pdfView(d) {
+  if (PDFV) { try { PDFV.doc.destroy(); } catch { /* ok */ } PDFV = null; }
+  openModal(`<h2>${icon('scroll')} ${esc(d.name)}</h2><div class="pdfv" id="pdfv" data-doc="${d.id}"><p class="muted pdfv-msg">Carregando o PDF…</p></div>
+    <div class="foot pdfv-foot"><span class="pdfv-zoom"><button class="mini" data-act="pdfZoom" data-d="-1" aria-label="Diminuir">−</button><b id="pdfZ">100%</b><button class="mini" data-act="pdfZoom" data-d="1" aria-label="Aumentar">+</button></span><small class="muted" id="pdfPages"></small>
+      <button class="ghost" data-act="pdfOut" data-id="${d.id}">Abrir fora</button><button class="primary" data-act="closeModal">Fechar</button></div>`, true);
+  try {
+    const [lib, url] = await Promise.all([pdfLib(), docUrl(d)]);
+    if (!url) { closeModal(); Cloud.docs = Cloud.docs.filter(x => x !== d); render(); return toast('Este documento não está mais disponível.'); }
+    const buf = await (await fetch(url)).arrayBuffer();
+    const doc = await lib.getDocument({ data: buf, isEvalSupported: false, standardFontDataUrl: vendorUrl('standard_fonts/') }).promise;
+    const box = $('#pdfv');
+    if (!box || box.dataset.doc !== d.id) { doc.destroy(); return; }
+    const p1 = await doc.getPage(1), v1 = p1.getViewport({ scale: 1 });
+    PDFV = { doc, id: d.id, zoom: 1, ratio: v1.height / v1.width };
+    pdfLayout();
+  } catch (e) {
+    const box = $('#pdfv');
+    if (box) box.innerHTML = '<p class="warn">Não foi possível mostrar este PDF aqui. Use "Abrir fora".</p>';
+  }
+}
+function pdfLayout() {
+  const box = $('#pdfv');
+  if (!box || !PDFV || box.dataset.doc !== PDFV.id) return;
+  if (PDFV.obs) PDFV.obs.disconnect();
+  const W = Math.round((box.clientWidth - 2) * PDFV.zoom), n = PDFV.doc.numPages;
+  PDFV.w = W;
+  box.innerHTML = Array.from({ length: n }, (_, i) => `<div class="pdfv-page" data-n="${i + 1}" style="width:${W}px;height:${Math.round(W * PDFV.ratio)}px"></div>`).join('');
+  PDFV.obs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) pdfPage(e.target); }), { root: box, rootMargin: '800px 0px' });
+  $$('.pdfv-page', box).forEach(el => PDFV.obs.observe(el));
+  const z = $('#pdfZ'), pg = $('#pdfPages');
+  if (z) z.textContent = Math.round(PDFV.zoom * 100) + '%';
+  if (pg) pg.textContent = n + (n > 1 ? ' páginas' : ' página');
+}
+async function pdfPage(el) {
+  if (el.dataset.done || !PDFV) return;
+  el.dataset.done = '1';
+  const v = PDFV, page = await v.doc.getPage(+el.dataset.n), base = page.getViewport({ scale: 1 });
+  const dpr = Math.min(2, window.devicePixelRatio || 1), vp = page.getViewport({ scale: v.w / base.width * dpr });
+  const cv = document.createElement('canvas');
+  cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+  el.style.height = Math.round(vp.height / dpr) + 'px';
+  el.appendChild(cv);
+  try { await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise; } catch { /* página com erro: fica em branco */ }
+}
+Object.assign(ACT, {
+  pdfZoom(el) {
+    if (!PDFV) return false;
+    const box = $('#pdfv'), fy = box ? box.scrollTop / Math.max(1, box.scrollHeight) : 0;
+    PDFV.zoom = Math.max(1, Math.min(3, PDFV.zoom + (+el.dataset.d) * 0.5));
+    pdfLayout();
+    if (box) box.scrollTop = fy * box.scrollHeight;
+    return false;
+  },
+  pdfOut(el) {
+    const d = Cloud.docs.find(x => x.id === el.dataset.id), w = window.open('', '_blank');
+    if (d) docUrl(d).then(u => { if (u && w) w.location = u; else if (w) w.close(); });
+    return false;
+  }
+});
 async function docUrl(d) {
   const { data, error } = await Cloud.sb.storage.from('docs').createSignedUrl(d.path, 3600);
   if (error || !data) return null;
@@ -638,11 +704,13 @@ Object.assign(ACT, {
     const d = Cloud.docs.find(x => x.id === el.dataset.id);
     if (!d) return false;
     const pdf = d.mime === 'application/pdf';
-    const inApp = pdf && navigator.pdfViewerEnabled;   // navegador mostra PDF dentro da página (computador, iPhone); no Android abre fora
-    const w = pdf && !inApp ? window.open('', '_blank') : null;   // abre já (evita bloqueio de pop-up) e depois aponta para o arquivo
+    const inApp = pdf && navigator.pdfViewerEnabled;   // navegador mostra PDF dentro da página (computador, iPhone)
+    const w = null;   // sem leitor de PDF no navegador (Android): usa o pdf.js, dentro do app
+    if (pdf && !inApp) pdfView(d);
     if (inApp) openModal(`<h2>${icon('scroll')} ${esc(d.name)}</h2><p class="muted">Carregando o PDF…</p>`, true);
     (async () => {
       const url = await docUrl(d);
+      if (pdf && !inApp) return;
       if (!url) {
         if (w) w.close();
         if (inApp) closeModal();

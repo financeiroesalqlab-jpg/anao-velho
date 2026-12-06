@@ -1215,3 +1215,13 @@ h2, h3 { flex-wrap: wrap; row-gap: 4px; }
 .vis-card, .vis-chip { font: 400 14px var(--body); font-variant: normal; text-transform: none; letter-spacing: 0; color: var(--text); }
 .vis-t b { font: 600 15px var(--title); letter-spacing: .02em; }
 .vis-t small, .vis-chip span { font-family: var(--body); text-transform: none; font-variant: normal; letter-spacing: 0; }
+/* leitor de PDF dentro do app (pdf.js) */
+.pdfv { height: 68dvh; overflow: auto; background: #3a3540; border: 1px solid var(--line2); border-radius: 8px; padding: 8px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; -webkit-overflow-scrolling: touch; }
+.pdfv-page { flex: none; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); margin: 0 auto; }
+.pdfv-page canvas { display: block; width: 100%; height: 100%; }
+.pdfv-msg, .pdfv .warn { margin: auto; padding: 20px; text-align: center; }
+.pdfv-foot { flex-wrap: wrap; align-items: center; }
+.pdfv-zoom { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; }
+.pdfv-zoom b { min-width: 44px; text-align: center; font-size: 13px; }
+#pdfPages { margin-right: 6px; }
+@media (max-width: 600px) { .pdfv { height: 64dvh; } }
