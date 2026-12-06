@@ -1,6 +1,6 @@
 // Núcleo da interface: estado, ícones, tooltips, dados, barra lateral e moldura do personagem.
 'use strict';
-const APP_VERSION = '2.9.3';   // atualizar junto com package.json
+const APP_VERSION = '2.9.4';   // atualizar junto com package.json
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -31,7 +31,7 @@ function loadState() {
 // ficha ainda em criação (ex.: primeiro login) abre nos passos de criação, não em "Em jogo"
 function draftStartTab() {
   const c = S.chars.find(x => x.id === S.ui.char);
-  if (S.ui.view === 'char' && c && c.draft && !draftSteps(calc(c)).includes(S.ui.tab)) S.ui.tab = 'origem';
+  if (S.ui.view === 'char' && c && c.draft && !draftSteps(calc(c), c).includes(S.ui.tab)) S.ui.tab = 'origem';
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
 const cur = () => S.chars.find(c => c.id === S.ui.char) || S.chars[0];
@@ -354,12 +354,14 @@ function pendPanel(pend) {
   if (!S.ui.pendOpen || !pend.length) return '';
   return `<div class="pend-panel"><div class="pend-head"><b>O que falta escolher</b><small>Clique num item para ir até o quadro.</small></div>${pend.map(pendItem).join('')}</div>`;
 }
+// tem alguma magia (classe, subclasse ou raça)? sem isso a aba Magias some
+const hasMagic = (c, d) => !!(d.spell || d.racialSpells.length || d.subSpells.length || d.rp.cantripChoice);
 // passos da criação de uma ficha nova (rascunho)
-function draftSteps(d) {
-  return ['origem', 'classe', 'atributos', 'pericias', d.spell || d.racialSpells.length || d.subSpells.length || d.rp.cantripChoice ? 'magias' : '', 'equip'].filter(Boolean);
+function draftSteps(d, c = cur()) {
+  return ['origem', 'classe', 'atributos', 'pericias', hasMagic(c, d) ? 'magias' : '', 'equip'].filter(Boolean);
 }
 function draftBar(c, d, pend) {
-  const steps = draftSteps(d), i = steps.indexOf(S.ui.tab);
+  const steps = draftSteps(d, c), i = steps.indexOf(S.ui.tab);
   if (!c.draft || i < 0) return '';
   const count = t => pend.filter(p => p.tab === t).length;
   const prev = steps[i - 1], next = steps[i + 1];
@@ -398,6 +400,8 @@ function renderChar() {
     return d;
   }
   playState(c, d);
+  const magic = hasMagic(c, d);
+  if (S.ui.tab === 'magias' && !magic) S.ui.tab = c.draft ? 'pericias' : 'jogo';
   const pend = pending(c, d), pc = t => pend.filter(p => p.tab === t).length;
   const key = c.id + '|' + S.ui.tab;
   const scroller = () => (narrow() ? $('#main') : $('#content'));
@@ -405,7 +409,7 @@ function renderChar() {
   const scroll = old && lastView === key ? old.scrollTop : 0;
   lastView = key;
   $('#main').innerHTML = charHeader(c, d) + playBanner(c) + pendPanel(pend) +
-    `<nav class="tabs">${Object.entries(TABS).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, (TAB_DESC[id] || '') + (pc(id) ? ` — ${pc(id)} pendência(s) aqui.` : ''))}>${icon(t.icon)}<span>${t.label}</span>${pc(id) ? `<em class="tab-dot">${pc(id)}</em>` : ''}</button>`).join('')}</nav>
+    `<nav class="tabs">${Object.entries(TABS).filter(([id]) => id !== 'magias' || magic).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, (TAB_DESC[id] || '') + (pc(id) ? ` — ${pc(id)} pendência(s) aqui.` : ''))}>${icon(t.icon)}<span>${t.label}</span>${pc(id) ? `<em class="tab-dot">${pc(id)}</em>` : ''}</button>`).join('')}</nav>
      <section id="content" class="tab-${S.ui.tab}">${TABS[S.ui.tab].render(c, d)}${draftBar(c, d, pend)}</section>`;
   markNeeds(pend);
   scroller().scrollTop = scroll;

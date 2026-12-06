@@ -590,12 +590,12 @@ function renderBottombar() {
   const inAdv = S.ui.view === 'adv', peek = peekOnly(cur()), c = peek ? (S.chars.find(x => ownChar(x) && !x.npc) || cur()) : cur();
   const m = CLOUD && typeof Cloud !== 'undefined' && Cloud.meta[c.id];
   const camp = (m && S.advs.find(a => a.id === m.campaign_id)) || S.advs.find(a => a.members.includes(c.id)) || S.advs[0];
-  const caster = !!calc(c).spell || (c.cantrips || []).length > 0;
+  const caster = hasMagic(c, calc(c));
   const btn = (on, attrs, ic, label, dot) => `<button class="${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span>${label}</span>${dot ? `<em class="tab-dot">${dot}</em>` : ''}</button>`;
   const tab = t => !inAdv && !peek && S.ui.tab === t;
   const req = camp && CLOUD && !isAdmin() ? reqMine(camp).length : 0;
   const first = c.draft && !inAdv
-    ? btn(draftSteps(calc(c)).includes(S.ui.tab), 'data-act="goTab" data-tab="origem"', 'scroll', 'Criação')
+    ? btn(draftSteps(calc(c), c).includes(S.ui.tab), 'data-act="goTab" data-tab="origem"', 'scroll', 'Criação')
     : btn(tab('jogo'), 'data-act="goTab" data-tab="jogo"', 'tabletop', 'Em jogo');
   el.innerHTML = first
     + btn(tab('pericias'), 'data-act="goTab" data-tab="pericias"', 'skills', 'Perícias')
