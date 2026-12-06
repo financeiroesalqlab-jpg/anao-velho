@@ -516,6 +516,7 @@ function render() {
   restore();
   cloudAfterRender();
   if (typeof markHScroll === 'function') markHScroll();
+  if (typeof navSync === 'function') navSync();
 }
 
 // ---------------------------------------------------------------- modal

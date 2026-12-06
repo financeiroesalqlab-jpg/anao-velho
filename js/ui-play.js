@@ -617,3 +617,63 @@ function markHScroll() {
 }
 document.addEventListener('scroll', ev => { const t = ev.target; if (t && t.matches && t.matches(HS_SEL)) hsUpdate(t); }, { capture: true, passive: true });
 window.addEventListener('resize', () => markHScroll());
+
+// ---------------------------------------------------------------- botão "voltar" do celular/navegador
+// Cada tela (ficha + aba, campanha + aba) vira um passo no histórico; janelas e gavetas abertas também.
+// Voltar fecha a janela/gaveta aberta ou volta para a tela anterior; só sai do site quando acabam os passos.
+const NAV = { ready: false, applying: false, pendingBack: false };
+const navKey = () => (S.ui.view === 'adv' && curAdv() ? `c/${S.ui.adv}/${ADV_TABS.some(t => t[0] === S.ui.advTab) ? S.ui.advTab : 'mesa'}` : `f/${S.ui.char}/${S.ui.tab}`);
+const navOverlay = () => (!$('#modal').hidden ? 'modal' : document.body.classList.contains('open-dock') ? 'dock' : document.body.classList.contains('open-side') ? 'side' : '');
+const navAuthHash = () => /access_token|refresh_token|type=recovery|error_description/.test(location.hash);
+const navUrl = k => (navAuthHash() ? undefined : location.pathname + location.search + '#' + k);
+function navApply(k) {   // aplica um passo do histórico (ou um link) ao estado da tela; true se mudou algo
+  const [kind, id, tab] = String(k || '').split('/');
+  if (kind === 'f' && S.chars.some(c => c.id === id)) {
+    if (S.ui.view === 'char' && S.ui.char === id && S.ui.tab === tab) return false;
+    S.ui.view = 'char'; S.ui.char = id; if (TABS[tab]) S.ui.tab = tab; draftStartTab();
+    return true;
+  }
+  if (kind === 'c' && S.advs.some(a => a.id === id)) {
+    if (S.ui.view === 'adv' && S.ui.adv === id && S.ui.advTab === tab) return false;
+    S.ui.view = 'adv'; S.ui.adv = id; S.ui.advTab = tab;
+    return true;
+  }
+  return false;
+}
+function navSync() {
+  if (NAV.applying || NAV.pendingBack || typeof S === 'undefined' || !S || !S.ui || !$('#main') || !history.replaceState) return;
+  if (!NAV.ready) {   // primeira tela: abre o link (#f/... ou #c/...), se houver, e marca o passo inicial
+    NAV.ready = true;
+    if (/^#[fc]\//.test(location.hash) && navApply(location.hash.slice(1))) { NAV.applying = true; save(); render(); NAV.applying = false; }
+    history.replaceState({ forja: 1, k: navKey(), o: '' }, '', navUrl(navKey()));
+  }
+  const cur = history.state && history.state.forja ? history.state : { k: '', o: '' }, k = navKey(), o = navOverlay();
+  if (cur.k !== k) {
+    if (cur.o) history.replaceState({ forja: 1, k, o: '' }, '', navUrl(k));   // mudou de tela de dentro de uma janela: troca o passo da janela pela tela nova
+    else history.pushState({ forja: 1, k, o: '' }, '', navUrl(k));
+    if (o) history.pushState({ forja: 1, k, o }, '', navUrl(k));
+  } else if (o && !cur.o) history.pushState({ forja: 1, k, o }, '', navUrl(k));
+  else if (o && cur.o !== o) history.replaceState({ forja: 1, k, o }, '', navUrl(k));
+  else if (!o && cur.o) { NAV.pendingBack = true; history.back(); }   // janela fechada pelo botão: tira o passo dela
+}
+window.addEventListener('popstate', ev => {
+  if (NAV.pendingBack) { NAV.pendingBack = false; navSync(); return; }
+  if (!NAV.ready) return;
+  const st = ev.state && ev.state.forja ? ev.state : null;
+  NAV.applying = true;
+  try {
+    const o = navOverlay();
+    if (!st || !st.o) {   // fecha o que estiver aberto
+      if (o === 'modal') closeModal();
+      document.body.classList.remove('open-side', 'open-dock');
+    }
+    if (st && navApply(st.k)) { save(); render(); }
+    else if (!st && /^#[fc]\//.test(location.hash) && navApply(location.hash.slice(1))) { save(); render(); }
+  } finally { NAV.applying = false; }
+  // passo de janela que não está mais aberta (ex.: avançar): vira passo de tela
+  if (st && st.o && navOverlay() !== st.o) history.replaceState({ forja: 1, k: navKey(), o: '' }, '', navUrl(navKey()));
+  else if (!st) history.replaceState({ forja: 1, k: navKey(), o: '' }, '', navUrl(navKey()));
+});
+// janelas e gavetas abrem/fecham sem passar pelo render: observa e sincroniza
+new MutationObserver(() => { if (NAV.ready) navSync(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(() => { if (NAV.ready) navSync(); }).observe($('#modal'), { attributes: true, attributeFilter: ['hidden'] });
