@@ -451,10 +451,10 @@ function quickSheet(c, d) {
       ${icon(a)}<small>${s}</small><b>${sgn(d.md[a])}</b><span>${d.scores[a]}</span></button>`).join('')}</div>
     <h4>Testes de resistência</h4>
     <ul class="mini-list">${d.saves.map(s => `<li class="${s.prof ? 'prof' : ''}"${rollAttr(d20(s.val), 'Resistência de ' + ABIL_NAME[s.a], who)}${tipText('Resistência de ' + ABIL_NAME[s.a], SAVE_DESC[s.a], s.prof ? 'proficiente' : 'sem proficiência')}>
-      <span><i class="dot ${s.prof ? 'on' : ''}"></i>${ABIL_NAME[s.a]}</span><b>${sgn(s.val)}</b></li>`).join('')}</ul>
+      <span><i class="dot ${s.prof ? 'on' : ''}"></i>${ABIL_NAME[s.a]}</span><b>${sgn(s.val)}<i class="roll-ic">${icon('d20')}</i></b></li>`).join('')}</ul>
     <h4>Perícias <small class="muted">passiva ${d.passive}</small></h4>
     <ul class="mini-list">${d.skills.map(s => `<li class="${s.prof ? 'prof' : ''}"${rollAttr(d20(s.val), s.name, who)}${tipText(s.name, s.desc, ABIL_NAME[s.a] + (s.exp ? ' · especialização' : s.prof ? ' · proficiente' : ''))}>
-      <span><i class="dot ${s.exp ? 'exp' : s.prof ? 'on' : ''}"></i>${s.name} <span class="muted small">${ABIL_SHORT[s.a]}</span></span><b>${sgn(s.val)}</b></li>`).join('')}</ul>`;
+      <span><i class="dot ${s.exp ? 'exp' : s.prof ? 'on' : ''}"></i>${s.name} <span class="muted small">${ABIL_SHORT[s.a]}</span></span><b>${sgn(s.val)}<i class="roll-ic">${icon('d20')}</i></b></li>`).join('')}</ul>`;
 }
 
 // ---------------------------------------------------------------- desenho geral

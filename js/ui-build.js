@@ -298,10 +298,10 @@ TABS.pericias = { label: 'Perícias', icon: 'skills', render(c, d) {
   <div class="card">
     <h2>${icon('d20')} Todas as perícias <small class="muted">clique para rolar</small></h2>
     <div class="skill-table">${d.skills.map(s => `<button class="skill-row ${s.prof ? 'prof' : ''}"${rollAttr(d20(s.val), s.name, who)}${tipText(s.name, s.desc, ABIL_NAME[s.a])}>
-      <i class="dot ${s.exp ? 'exp' : s.prof ? 'on' : ''}"></i><span>${s.name}</span><small>${ABIL_SHORT[s.a]}</small><b>${sgn(s.val)}</b></button>`).join('')}</div>
+      <i class="dot ${s.exp ? 'exp' : s.prof ? 'on' : ''}"></i><span>${s.name}</span><small>${ABIL_SHORT[s.a]}</small><b>${sgn(s.val)}</b><i class="roll-ic">${icon('d20')}</i></button>`).join('')}</div>
     <h4>Testes de resistência</h4>
     <div class="skill-table">${d.saves.map(s => `<button class="skill-row ${s.prof ? 'prof' : ''}"${rollAttr(d20(s.val), 'Resistência de ' + ABIL_NAME[s.a], who)}${tipText('Resistência de ' + ABIL_NAME[s.a], SAVE_DESC[s.a], s.prof ? 'proficiente' : 'sem proficiência')}>
-      <i class="dot ${s.prof ? 'on' : ''}"></i><span>${ABIL_NAME[s.a]}</span><small></small><b>${sgn(s.val)}</b></button>`).join('')}</div>
+      <i class="dot ${s.prof ? 'on' : ''}"></i><span>${ABIL_NAME[s.a]}</span><small></small><b>${sgn(s.val)}</b><i class="roll-ic">${icon('d20')}</i></button>`).join('')}</div>
     <p class="muted small">Percepção passiva: <b>${d.passive}</b>${d.jack ? ' · Versatilidade: metade da proficiência nas perícias sem proficiência' : ''}</p>
   </div>`;
 } };

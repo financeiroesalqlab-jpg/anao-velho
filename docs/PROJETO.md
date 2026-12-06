@@ -136,6 +136,7 @@ No SQL Editor não há usuário logado, e o gatilho `protect_character` deixa pa
 - **2.1.0** — descrições em quase tudo, nova animação dos dados, seletores em chips, concentração, bestiário, descanso em grupo, regras rápidas.
 - **2.2.0** — bandeja de dados, retrato do personagem, modo site "Anão Velho" (login, campanhas, permissões).
 - **2.3.0** — site otimizado para celular e tablet (barra superior, gavetas, abas roláveis, grupo em cartões).
+- **2.6.1** — ícone do site (favicon, ícone de tela inicial e `manifest.webmanifest`, gerados por `tools/make-favicon.js` a partir do anão de `js/data/icons.js`) e ícone de dado nas perícias e testes de resistência roláveis.
 - **2.6.0** — documentos da campanha com liberação por jogador, NPCs em cena para os jogadores, descrição pública do NPC, edição pelo SQL Editor (para o Claude criar conteúdo a pedido).
 - **2.5.0** — fichas de NPC separadas, botão de excluir ficha visível, capítulos e locais na campanha.
 - **2.4.0** — imagem da campanha, descrição das magias na escolha (botão "i"), pendências clicáveis que levam ao quadro, quadros destacados, rascunho com passos e botão "Criar ficha".
@@ -147,11 +148,12 @@ No SQL Editor não há usuário logado, e o gatilho `protect_character` deixa pa
 - Conferir descrições dos livros menos comuns e os valores dos monstros (escritos de memória).
 - Site: edição simultânea da mesma ficha por duas pessoas — vale a última gravação.
 - E-mails do Supabase grátis: **2 por hora** (limite travado). Para mais, configurar SMTP próprio (ex.: Resend ou Brevo, ambos têm plano grátis) em *Authentication → Emails → SMTP Settings*, ou desligar "Confirm email".
-- Ideia: botões com IA (dicas do personagem, "o que muda no próximo nível") via Supabase Edge Function chamando a API da Anthropic, com a chave guardada como segredo do Supabase (nunca no site).
+- Ideia: botões com IA (dicas do personagem, "o que muda no próximo nível"). Avaliado em 06/12/2026: dá para usar modelos grátis (Gemini Flash/Flash-Lite pelo AI Studio, Groq, OpenRouter `:free`) por uma Supabase Edge Function com a chave como segredo do Supabase (nunca no site), com limite por usuário. Os planos grátis têm cotas pequenas que mudam sem aviso e podem usar os textos para treino. "O que muda no próximo nível" e resumos de magia saem dos dados do app, sem IA. Aguardando decisão do usuário.
+- Ideias de jogo apresentadas em 06/12/2026, aguardando decisão: grupo/teste/iniciativa/descanso para quem está "em cena"; "adicionar todos do local" à cena ou à iniciativa; rolagens dos jogadores visíveis para o mestre (histórico da campanha); mestre pede um teste e os jogadores rolam; iniciativa e turno visíveis para os jogadores; mestre vê PV e condições do grupo; diário/anotações compartilhadas por capítulo; mapa/imagem com marcadores.
 
 ## Estado atual
 
-Atualizado em 06/12/2026 (versão 2.6.0 — banco v2.6 aplicado no Supabase e conferido: bucket `docs` privado, 2 regras em documents, 4 no armazenamento, tempo real; criação de NPC pelo SQL Editor testada sem gravar. Já existe 1 conta (a do mestre). Telas de documentos e cena testadas com Supabase simulado, como mestre e como jogador. Antes, 2.5.0 — NPCs, excluir ficha e capítulos/locais testados no desktop e no celular; antes, 2.4.0 — imagem da campanha, descrição das magias, pendências clicáveis e "Criar ficha" testados no desktop 1400×900 e no celular 375×812; site publicado).
+Atualizado em 06/12/2026 (versão 2.6.1 — favicon e ícone de dado nas perícias testados localmente; jogador já rolava as próprias perícias no site, porque a rolagem não passa pelo bloqueio de permissões. Antes, 2.6.0 — banco v2.6 aplicado no Supabase e conferido: bucket `docs` privado, 2 regras em documents, 4 no armazenamento, tempo real; criação de NPC pelo SQL Editor testada sem gravar. Já existe 1 conta (a do mestre). Telas de documentos e cena testadas com Supabase simulado, como mestre e como jogador. Antes, 2.5.0 — NPCs, excluir ficha e capítulos/locais testados no desktop e no celular; antes, 2.4.0 — imagem da campanha, descrição das magias, pendências clicáveis e "Criar ficha" testados no desktop 1400×900 e no celular 375×812; site publicado).
 
 - **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (público desde 06/12/2026, autorizado pelo usuário; branch `main`).
 - **Site no ar:** https://financeiroesalqlab-jpg.github.io/anao-velho/ (GitHub Pages, publica sozinho a cada push na `main`, leva ~1 min).

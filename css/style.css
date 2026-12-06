@@ -869,3 +869,9 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; padd
   .doc-row { flex-wrap: wrap; }
   .vis-btn { flex: 1; }
 }
+
+/* v2.6.1 — dado visível nas linhas roláveis */
+.roll-ic { display: inline-flex; color: var(--gold-d); opacity: .8; font-size: 14px; transition: opacity .15s, color .15s; }
+.roll-ic .ic { font-size: inherit; }
+.mini-list li b { display: inline-flex; align-items: center; gap: 6px; }
+.skill-row:hover .roll-ic, .mini-list li:hover .roll-ic { opacity: 1; color: var(--gold2); }
