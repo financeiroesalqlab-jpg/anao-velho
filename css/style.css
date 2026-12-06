@@ -1284,3 +1284,10 @@ body.map-full .map-inner { flex: none; margin: auto; }
 #rollpop { z-index: 1100; }
 
 .side-ver { margin: 4px 12px 10px; text-align: center; font-size: 11px; color: var(--dim); }
+
+/* painel de Dados por cima do mapa em tela cheia */
+.map-full-bar .map-dice { display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; }
+.map-full-bar .map-dice .ic { font-size: 17px; color: var(--gold); }
+body.map-full.open-dock .dock { position: fixed; top: 0; right: 0; bottom: 0; width: min(340px, 90vw); transform: none; z-index: 980;
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); box-shadow: -10px 0 40px rgba(0, 0, 0, .6); }
+body.map-full.open-dock #scrim { display: block; inset: 0; z-index: 975; }

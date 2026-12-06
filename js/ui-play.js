@@ -213,7 +213,7 @@ function mapCard(a) {
       ${tool.mode === 'tok' ? `<select data-ch="mapTokPick">${mapTokChoices(a)}</select>` : ''}
       <p class="muted small">${hint}</p></div>` : ''}
     <div class="map-stage${adm ? ' edit mode-' + tool.mode : ''}" data-keep="map-stage">
-      ${S.ui.mapFull ? `<div class="map-full-bar"><button class="mini" data-act="mapZoom" data-d="-1" ${z <= 1 ? 'disabled' : ''} aria-label="Diminuir">−</button><b>${Math.round(z * 100)}%</b><button class="mini" data-act="mapZoom" data-d="1" ${z >= 4 ? 'disabled' : ''} aria-label="Aumentar">+</button><button class="mini" data-act="mapFull" aria-label="Sair da tela cheia">✕</button></div>` : ''}
+      ${S.ui.mapFull ? `<div class="map-full-bar"><button class="mini" data-act="mapZoom" data-d="-1" ${z <= 1 ? 'disabled' : ''} aria-label="Diminuir">−</button><b>${Math.round(z * 100)}%</b><button class="mini" data-act="mapZoom" data-d="1" ${z >= 4 ? 'disabled' : ''} aria-label="Aumentar">+</button><button class="mini map-dice" data-act="drawer" data-d="dock" aria-label="Dados">${icon('d20')}<span>Dados</span></button><button class="mini" data-act="mapFull" aria-label="Sair da tela cheia">✕</button></div>` : ''}
       <div class="map-inner${z < 2 ? ' z1' : ''}" data-map="${m.id}" style="--z:${z};${MAP_AR[src] ? `--ar:${MAP_AR[src]}` : ''}">
         ${src ? `<img class="map-img" src="${esc(src)}" alt="" draggable="false">` : `<div class="map-wait">${m.doc ? 'Carregando o mapa…' : 'Imagem indisponível'}</div>`}
         ${marks.map(k => `<button class="map-mark${k.shown ? '' : ' hid'}" style="left:${k.x}%;top:${k.y}%" data-mk="${k.id}">${icon('map')}<span>${esc(k.name)}</span></button>`).join('')}
