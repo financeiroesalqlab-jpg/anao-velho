@@ -341,7 +341,7 @@ function charHeader(c, d) {
       ${c.npc && isAdmin() && S.advs.length ? `<button class="ghost" data-act="showNpc"${tipText('Mostrar aos jogadores', 'Coloca este NPC em cena na campanha: os jogadores veem nome, retrato, raça e a descrição pública.')}>${icon('eye')} Mostrar</button>` : ''}
       ${!CLOUD || isAdmin() || ownChar(c) ? `<button class="ghost danger icon-only" data-act="delChar" aria-label="Excluir ficha"${tipText('Excluir ficha', 'Apaga esta ficha de vez (pede confirmação). Exporte antes se quiser guardar uma cópia.')}>${icon('trash')}</button>` : ''}
       ${c.draft ? `<button class="primary" data-act="createChar"${tipText('Criar ficha', pend.length ? 'Ainda há pendências; você verá a lista antes de confirmar.' : 'Tudo escolhido. Confirma a criação do personagem.')}>✓ Criar ficha</button>`
-        : `<button class="primary" data-act="levelup" ${c.level >= 20 ? 'disabled' : ''}>${icon('up')} ${c.level >= 20 ? 'Nível máximo' : 'Subir de nível'}</button>`}
+        : `<button class="primary" data-act="levelup" ${c.level >= 20 ? 'disabled' : ''}>${icon('up')} ${levelBtnLabel(c)}</button>`}
     </div>
   </header>`;
 }

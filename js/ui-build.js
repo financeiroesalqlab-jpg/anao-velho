@@ -220,9 +220,9 @@ TABS.classe = { label: 'Classe', icon: 'sword', render(c, d) {
     <h2>${icon('stairs')} Nível</h2>
     <div class="level-box">
       <div class="level-num">${c.level}</div>
-      <div><button class="primary" data-act="levelup" ${c.level >= 20 ? 'disabled' : ''}>${icon('up')} Subir de nível</button>
+      <div><button class="primary" data-act="levelup" ${c.level >= 20 ? 'disabled' : ''}>${icon('up')} ${levelBtnLabel(c)}</button>
         <button class="ghost" data-act="leveldown" ${c.level <= 1 ? 'disabled' : ''}>▼ Descer nível</button>
-        <p class="muted small">Ao subir, você vê tudo o que muda e faz as escolhas do novo nível.</p></div>
+        <p class="muted small">${masterGrants(c) ? 'Você vê o que muda e libera o nível; o jogador sobe e faz as escolhas.' : 'Ao subir, você vê tudo o que muda e faz as escolhas do novo nível.'}</p></div>
       ${d.extras.length || d.resources.length ? `<table class="info compact">${d.extras.map(x => `<tr><th${tipText(x.label, featureDesc(c, d, x.label) || 'Valor da sua classe neste nível. Veja a evolução completa na aba Progressão.')}>${esc(x.label)}</th><td>${esc(x.value)}</td></tr>`).join('')}</table>` : ''}
     </div>
   </div>

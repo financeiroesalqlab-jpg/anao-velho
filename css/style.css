@@ -1236,3 +1236,5 @@ body.map-full .map-inner { flex: none; margin: auto; }
 .map-full-bar .mini { min-width: 36px; min-height: 36px; }
 .dock-who { margin: 12px 12px 0; padding: 7px 10px; border-radius: 8px; background: var(--panel3); font-size: 13.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .dock-who b { color: var(--gold2); }
+/* número do nível centralizado (a regra .level-box > div dos botões transformava a bolinha em flex) */
+.level-box > .level-num { display: flex; align-items: center; justify-content: center; flex: none; max-width: none; line-height: 1; padding: 0; text-align: center; }

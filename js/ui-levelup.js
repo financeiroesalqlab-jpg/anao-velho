@@ -79,6 +79,23 @@ function renderLevelUp() {
   const con = before.md.con;
   const hpGain = gainDie != null ? after.hp - before.hp : null;
   const ok = gainDie != null && (!isAsi || asiValid(lvlUp.asi)) && (!needSub || lvlUp.subclass);
+  if (lvlUp.preview) {   // mestre: só o resumo do que muda; as escolhas ficam com o jogador
+    const m = Cloud.meta[c.id] || {}, who = esc(profName(m.owner)), granted = (m.max_level || 1) > c.level;
+    const choices = [needSub ? `${esc(k.subclassType)} (${subclassList(k).map(x => esc(x.name)).join(', ')})` : '', isAsi ? 'Aumento de atributo: +2 em um, +1 em dois ou um talento' : '', 'Pontos de vida: média ou rolar 1d' + k.hd,
+      ...ch.filter(x => /escolha/i.test(x)).map(x => x.replace(/ — escolha.*$/, '')), ...sch.filter(x => /escolha/i.test(x))].filter(Boolean);
+    openModal(`
+      <h2>${icon(k.icon || k.id)} ${esc(k.name)} — nível ${L}</h2>
+      <p class="muted">Resumo do que muda para <b>${esc(c.name)}</b> no nível ${L}. Ao liberar, <b>${who}</b> sobe o personagem e faz as escolhas.</p>
+      <div class="section"><h4>${icon('hp')} Pontos de vida</h4><p>Pela média: <span class="diff">+${hpGain} PV</span> · PV máximo ${before.hp} → <span class="diff">${after.hp}</span></p></div>
+      <div class="section"><h4>${icon('list')} Novas características</h4>
+        ${feats.length ? feats.map(f => `<div class="trait"><b>${esc(f.name)}</b>${f.sub ? `<span class="tag sub">${esc(f.sub)}</span>` : ''}<p>${esc(f.desc)}</p></div>`).join('') : `<p class="muted">${needSub ? 'As características vêm da subclasse que o jogador escolher.' : 'Nenhuma característica nova neste nível.'}</p>`}</div>
+      ${ch.length ? `<div class="section"><h4>${icon('info')} Outras mudanças</h4><ul>${ch.map(x => `<li>${x.replace(/ — escolha.*$/, '')}</li>`).join('')}</ul></div>` : ''}
+      ${sch.length ? `<div class="section"><h4>${icon('spells')} Magias</h4><ul>${sch.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
+      <div class="section"><h4>${icon('person')} ${who} vai escolher</h4><ul>${choices.map(x => `<li>${x}</li>`).join('')}</ul></div>
+      <div class="foot"><button class="ghost" data-act="closeModal">Fechar</button>
+        ${granted ? `<span class="tag ok">Nível ${m.max_level} já liberado: aguardando ${who}</span>` : `<button class="primary" data-act="grantLevel">${icon('up')} Liberar nível ${L} para ${who}</button>`}</div>`, true);
+    return;
+  }
 
   openModal(`
     <h2>${icon(k.icon || k.id)} ${esc(k.name)} — nível ${L}</h2>
@@ -131,6 +148,7 @@ Object.assign(ACT, {
     if (L === k.subclassLevel && lvlUp.subclass) c.subclass = lvlUp.subclass;
     c.level = L;
     c.play.hp = Math.max(0, (c.play.hp ?? oldMax) + (calc(c).hp - oldMax));
+    c.play.max = calc(c).hp;
     closeModal();
     toast(`${c.name} alcançou o nível ${L}!`);
   }

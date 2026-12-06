@@ -12,6 +12,14 @@ const Cloud = { sb: null, user: null, profile: null, profiles: {}, players: [], 
 const isAdmin = () => !CLOUD || !!(Cloud.profile && Cloud.profile.is_admin);
 const ownChar = c => !CLOUD || !c || !Cloud.meta[c.id] || Cloud.meta[c.id].owner === Cloud.user.id;
 const peekOnly = c => CLOUD && !isAdmin() && !!c && !ownChar(c);   // jogador olhando a ficha de outro: só nome e imagem
+// mestre olhando a ficha de um jogador: "subir de nível" vira liberar o nível (o jogador faz as escolhas)
+const masterGrants = c => CLOUD && !!c && !c.npc && isAdmin() && !!(Cloud.meta[c.id] || {}).owner && Cloud.meta[c.id].owner !== (Cloud.user || {}).id;
+const lvlGranted = c => masterGrants(c) && (Cloud.meta[c.id].max_level || 1) > c.level;
+function levelBtnLabel(c) {
+  if (c.level >= 20) return 'Nível máximo';
+  if (!masterGrants(c)) return 'Subir de nível';
+  return lvlGranted(c) ? `Nível ${Cloud.meta[c.id].max_level} liberado` : `Liberar nível ${c.level + 1}`;
+}
 const maxLevel = c => (!CLOUD || isAdmin() ? 20 : Math.max((Cloud.meta[c.id] || {}).max_level || 1, 1));
 const profName = id => { const p = Cloud.profiles[id]; return p ? (p.name || p.email || 'jogador') : 'jogador'; };
 
@@ -438,12 +446,7 @@ function cloudAfterRender() {
 function cloudHeroExtra(c) {
   if (!CLOUD || !Cloud.started) return '';
   const m = Cloud.meta[c.id] || {};
-  if (isAdmin()) {
-    if (!m.owner || m.owner === Cloud.user.id) return '';
-    const lib = (m.max_level || 1) > c.level;
-    return lib ? `<span class="tag ok"${tipText('Nível liberado', `${profName(m.owner)} já pode subir ${c.name} para o nível ${m.max_level}.`)}>✓ Nível ${m.max_level} liberado</span>`
-      : `<button class="ghost" data-act="grantLevel" ${c.level >= 20 ? 'disabled' : ''}${tipText('Liberar nível', `Permite que ${profName(m.owner)} suba ${c.name} para o nível ${c.level + 1} e faça as escolhas do novo nível.`)}>${icon('up')} Liberar nível ${c.level + 1}</button>`;
-  }
+  if (isAdmin()) return lvlGranted(c) ? `<span class="tag ok"${tipText('Nível liberado', `${profName(m.owner)} já pode subir ${c.name} para o nível ${m.max_level}.`)}>Aguardando ${esc(profName(m.owner))}</span>` : '';
   if (!ownChar(c)) return `<span class="tag"${tipText('Somente leitura', 'Ficha de outro jogador da sua campanha.')}>de ${esc(profName(m.owner))}</span>`;
   return c.level < maxLevel(c) ? `<span class="tag ok lvl-free">Nível ${c.level + 1} liberado!</span>`
     : `<span class="tag"${tipText('Subida de nível', 'Quando o mestre liberar o próximo nível, o botão "Subir de nível" fica disponível.')}>Aguardando o mestre</span>`;
@@ -487,7 +490,8 @@ Object.assign(ACT, {
       const { error } = await Cloud.sb.rpc('set_max_level', { p_char: c.id, p_level: c.level + 1 });
       if (error) return toast('Erro: ' + errPt(error));
       Cloud.meta[c.id].max_level = c.level + 1;
-      toast(`Nível ${c.level + 1} liberado para ${c.name}.`);
+      if (!$('#modal').hidden) closeModal();
+      toast(`Nível ${c.level + 1} liberado para ${c.name}. ${profName(Cloud.meta[c.id].owner)} faz as escolhas ao subir.`);
       render();
     })();
     return false;
@@ -539,6 +543,7 @@ if (CLOUD) {
   ACT.newAdv = (el, c, ev) => { const r = newAdv(el, c, ev); const a = curAdv(); if (a) { a.code = genCode(); a.name = 'Nova campanha'; } return r; };
   const levelup = ACT.levelup;
   ACT.levelup = (el, c, ev) => {
+    if (masterGrants(c)) { if (c.level < 20) { lvlUp = { preview: true, hpMode: 'avg', rolled: null, subclass: c.subclass, asi: { type: 'asi2', a: '', b: '', feat: '', featAbil: '' } }; renderLevelUp(); } return false; }
     if (!isAdmin() && ownChar(c) && c.level >= maxLevel(c)) { toast(`O mestre ainda não liberou o nível ${c.level + 1}.`); return false; }
     return levelup(el, c, ev);
   };
