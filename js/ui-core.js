@@ -1,6 +1,6 @@
 // Núcleo da interface: estado, ícones, tooltips, dados, barra lateral e moldura do personagem.
 'use strict';
-const APP_VERSION = '2.9.4';   // atualizar junto com package.json
+const APP_VERSION = '2.10.0';   // atualizar junto com package.json
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -354,6 +354,43 @@ function pendPanel(pend) {
   if (!S.ui.pendOpen || !pend.length) return '';
   return `<div class="pend-panel"><div class="pend-head"><b>O que falta escolher</b><small>Clique num item para ir até o quadro.</small></div>${pend.map(pendItem).join('')}</div>`;
 }
+// ---- base da ficha travada depois de "Criar ficha" (raça, antecedente, classe, atributos, perícias de origem)
+// Para mudar, o botão "Editar base" destrava até clicar em "Concluir" (S.ui.editBase = id da ficha).
+const BASE_ACT = new Set(['race', 'subrace', 'bg', 'raceFeatPick', 'cls', 'pb', 'roll4d6', 'leveldown']);
+const BASE_CH = new Set(['flexPick', 'flexAsi', 'raceFeat', 'raceFeatAbil', 'method', 'arr', 'manual']);
+const BASE_TABS = new Set(['origem', 'classe', 'atributos', 'pericias']);
+const baseLocked = c => !!c && !c.draft && S.ui.editBase !== c.id;
+function isBaseCtl(c, el, act, ch) {
+  if (act) return BASE_ACT.has(act) || (act === 'skillPick' && el.dataset.key !== 'exp') || (act === 'subclass' && !!c.subclass);
+  return BASE_CH.has(ch) || (ch === 'field' && ['flexMode', 'dragon', 'raceCantrip'].includes(el.dataset.f));
+}
+function baseBlocks(el, act, ch) {
+  if (S.ui.view !== 'char' || !el.closest('#main')) return false;
+  const c = cur();
+  if (!baseLocked(c) || !isBaseCtl(c, el, act, ch)) return false;
+  toast('A base da ficha está travada desde a criação. Toque em "Editar base" para mudar.');
+  return true;
+}
+function baseBar(c) {
+  if (c.draft || !BASE_TABS.has(S.ui.tab)) return '';
+  return baseLocked(c)
+    ? `<div class="base-bar">${icon('lock')}<span>Raça, antecedente, classe, atributos e perícias de origem ficam travados desde a criação.</span><button class="mini ghost" data-act="editBase">Editar base</button></div>`
+    : `<div class="base-bar editing">${icon('cog')}<span>Editando a base da ficha. Ao terminar, trave de novo.</span><button class="mini primary" data-act="editBaseDone">Concluir</button></div>`;
+}
+function markBaseLock(c) {   // desativa os controles da base na tela (o clique também é barrado em baseBlocks)
+  const box = $('#content');
+  if (!box || !baseLocked(c) || !BASE_TABS.has(S.ui.tab)) return;
+  box.classList.add('base-locked');
+  $$('[data-act],[data-ch]', box).forEach(el => { if (isBaseCtl(c, el, el.dataset.act, el.dataset.ch)) el.disabled = true; });
+  $$('.hero [data-act="leveldown"]').forEach(el => { el.disabled = true; });
+  // grupos da lista (ex.: raças "Exóticas") sem a escolha feita: some o título junto
+  $$('.grid-pick', box).forEach(g => {
+    if ([...g.children].some(x => getComputedStyle(x).display !== 'none')) return;
+    g.style.display = 'none';
+    const h = g.previousElementSibling;
+    if (h && h.tagName === 'H4') h.style.display = 'none';
+  });
+}
 // tem alguma magia (classe, subclasse ou raça)? sem isso a aba Magias some
 const hasMagic = (c, d) => !!(d.spell || d.racialSpells.length || d.subSpells.length || d.rp.cantripChoice);
 // passos da criação de uma ficha nova (rascunho)
@@ -410,8 +447,9 @@ function renderChar() {
   lastView = key;
   $('#main').innerHTML = charHeader(c, d) + playBanner(c) + pendPanel(pend) +
     `<nav class="tabs">${Object.entries(TABS).filter(([id]) => id !== 'magias' || magic).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, (TAB_DESC[id] || '') + (pc(id) ? ` — ${pc(id)} pendência(s) aqui.` : ''))}>${icon(t.icon)}<span>${t.label}</span>${pc(id) ? `<em class="tab-dot">${pc(id)}</em>` : ''}</button>`).join('')}</nav>
-     <section id="content" class="tab-${S.ui.tab}">${TABS[S.ui.tab].render(c, d)}${draftBar(c, d, pend)}</section>`;
+     <section id="content" class="tab-${S.ui.tab}">${baseBar(c)}${TABS[S.ui.tab].render(c, d)}${draftBar(c, d, pend)}</section>`;
   markNeeds(pend);
+  markBaseLock(c);
   scroller().scrollTop = scroll;
   // aba ativa sempre visível na barra de abas (celular)
   const tabs = $('#main .tabs'), act = tabs && $('.active', tabs);

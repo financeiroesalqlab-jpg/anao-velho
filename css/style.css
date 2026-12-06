@@ -1291,3 +1291,13 @@ body.map-full .map-inner { flex: none; margin: auto; }
 body.map-full.open-dock .dock { position: fixed; top: 0; right: 0; bottom: 0; width: min(340px, 90vw); transform: none; z-index: 980;
   padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); box-shadow: -10px 0 40px rgba(0, 0, 0, .6); }
 body.map-full.open-dock #scrim { display: block; inset: 0; z-index: 975; }
+
+/* base da ficha travada depois da criação */
+.base-bar { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, .22); font-size: 14px; color: var(--muted); }
+.base-bar > .ic { color: var(--gold); font-size: 18px; flex: none; }
+.base-bar > span { flex: 1; min-width: 0; }
+.base-bar button { flex: none; }
+.base-bar.editing { border-color: var(--gold-d); color: var(--text); background: rgba(217, 164, 65, .08); }
+/* travado: só a escolha feita aparece nas listas grandes, sem cara de desativada */
+.base-locked [data-act="race"]:not(.active), .base-locked [data-act="subrace"]:not(.active), .base-locked [data-act="bg"]:not(.active), .base-locked [data-act="cls"]:not(.active) { display: none; }
+.base-locked .pick:disabled, .base-locked .chip.on:disabled, .base-locked select:disabled { opacity: 1; cursor: default; }

@@ -63,6 +63,11 @@ Object.assign(ACT, {
     }
     return false;
   },
+  editBase(el, c) {
+    if (!confirm('Destravar a base de ' + (c.name || 'personagem') + '? Mudar raça, classe ou atributos pode refazer escolhas já feitas.')) return false;
+    S.ui.editBase = c.id;
+  },
+  editBaseDone() { S.ui.editBase = null; toast('Base da ficha travada de novo.'); },
   createChar(el, c) {
     const pend = pending(c, calc(c));
     if (pend.length && !el.dataset.force) {
@@ -163,6 +168,7 @@ document.addEventListener('click', ev => {
   if (!fn) return;
   // no celular, escolher algo na lista lateral fecha a gaveta
   if (el.closest('#side') && el.dataset.act !== 'drawer') document.body.classList.remove('open-side');
+  if (baseBlocks(el, el.dataset.act)) return;
   if (cloudBlocks(el.dataset.act, el)) return;
   if (fn(el, cur(), ev) === false) return;
   save(); render();
@@ -174,7 +180,7 @@ document.addEventListener('change', ev => {
   if (el.id === 'importFile') return;
   const fn = el.dataset && CH[el.dataset.ch];
   if (!fn) return;
-  if (cloudBlocks(el.dataset.ch, el)) { render(); return; }
+  if (baseBlocks(el, null, el.dataset.ch) || cloudBlocks(el.dataset.ch, el)) { render(); return; }
   if (fn(el, cur(), ev) === false) return;
   save(); render();
 });
