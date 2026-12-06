@@ -271,6 +271,9 @@ create policy docs_admin on public.documents for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 grant select, insert, update, delete on public.documents to authenticated;
 grant execute on function public.can_see_doc(text, text, uuid[]) to authenticated;
+-- função claude-upload (envio sem navegador) usa o service_role: precisa ler campanhas e gravar documentos
+grant select on public.campaigns to service_role;
+grant select, insert, delete on public.documents to service_role;
 
 -- arquivos: bucket privado "docs" (até 50 MB por arquivo; imagens e PDF)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
