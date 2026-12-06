@@ -107,4 +107,16 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 
 ## Estado atual
 
-(atualizado ao fim de cada etapa — ver final do arquivo)
+Atualizado em 06/12/2026 (versão 2.2.0).
+
+- **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (privado, branch ).
+- **GitHub Pages:** ainda NÃO ativado — o plano gratuito só permite Pages em repositório público.
+  Opções: tornar o repositório público (o site estático fica público de qualquer jeito) ou hospedar em Netlify/Vercel/Cloudflare Pages a partir do repositório privado.
+  URL prevista no Pages: https://financeiroesalqlab-jpg.github.io/anao-velho/
+- **Supabase:** projeto ainda não criado (precisa de conta do usuário). Depois de criado: rodar , preencher ,
+  configurar Site URL/Redirect URLs e criar a primeira conta (vira mestre).
+- **Desktop 2.2.0:** empacotado em  (o app estava aberto e travou a pasta padrão).
+  O atalho da Área de Trabalho ainda abre a 2.1.0 em ; com o app fechado,  atualiza a pasta padrão.
+- **Testes feitos:** modo local (todas as abas e aventura sem erros), bandeja de dados, retrato (lista, cabeçalho, Origem, Ficha, aventura),
+  modo site com um Supabase falso em memória: login, erro de senha, cadastro com aviso de e-mail, mestre libera nível, jogador sobe só até o nível liberado,
+  campanha com código de convite, jogador entra pelo código, campanha somente leitura para jogador. O banco real (RLS/gatilhos) ainda não foi testado.
