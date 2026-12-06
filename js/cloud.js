@@ -595,7 +595,7 @@ function shrinkBig(file, max = 2400) {
       const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       URL.revokeObjectURL(url);
-      cv.toBlob(b => (b ? resolve(b) : reject(new Error('falha ao reduzir'))), 'image/jpeg', 0.86);
+      cv.toBlob(b => (b ? resolve(b) : reject(new Error('falha ao reduzir'))), 'image/jpeg', 0.92);
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagem inválida')); };
     img.src = url;
@@ -608,8 +608,8 @@ async function uploadDocs(files, a) {
   for (const f of files) {
     if (!OK_TYPES.includes(f.type)) { toast(`"${f.name}": só imagens (JPG, PNG, WebP, GIF) e PDF.`); continue; }
     let blob = f, type = f.type, fname = f.name;
-    if (/^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 1.5 * 1048576) {
-      try { blob = await shrinkBig(f); type = 'image/jpeg'; fname = f.name.replace(/\.\w+$/, '') + '.jpg'; } catch { /* envia o original */ }
+    if (/^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 6 * 1048576) {
+      try { blob = await shrinkBig(f, 4000); type = 'image/jpeg'; fname = f.name.replace(/\.\w+$/, '') + '.jpg'; } catch { /* envia o original */ }
     }
     if (blob.size > 50 * 1048576) { toast(`"${f.name}" passa de 50 MB.`); continue; }
     setStatus('Enviando ' + f.name + '…');
@@ -667,23 +667,63 @@ function pdfLayout() {
   if (pg) pg.textContent = n + (n > 1 ? ' páginas' : ' página');
 }
 async function pdfPage(el) {
-  if (el.dataset.done || !PDFV) return;
-  el.dataset.done = '1';
-  const v = PDFV, page = await v.doc.getPage(+el.dataset.n), base = page.getViewport({ scale: 1 });
-  const dpr = Math.min(2, window.devicePixelRatio || 1), vp = page.getViewport({ scale: v.w / base.width * dpr });
-  const cv = document.createElement('canvas');
+  if (!PDFV || el.dataset.done === String(PDFV.w)) return;
+  const v = PDFV, w = v.w;
+  el.dataset.done = String(w);
+  const page = await v.doc.getPage(+el.dataset.n), base = page.getViewport({ scale: 1 });
+  let k = w / base.width * Math.max(2, Math.min(3, (window.devicePixelRatio || 1) * 1.5));   // nítido mesmo em tela de densidade baixa
+  const maxPx = 14e6;   // limite de canvas dos celulares
+  if (base.width * base.height * k * k > maxPx) k = Math.sqrt(maxPx / (base.width * base.height));
+  const vp = page.getViewport({ scale: k }), cv = document.createElement('canvas');
   cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
-  el.style.height = Math.round(vp.height / dpr) + 'px';
-  el.appendChild(cv);
   try { await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise; } catch { /* página com erro: fica em branco */ }
+  if (!PDFV || PDFV.w !== w) return;   // zoom mudou enquanto desenhava
+  el.style.height = Math.round(w * vp.height / vp.width) + 'px';
+  el.replaceChildren(cv);
 }
+// muda o tamanho das páginas sem apagar o que já está desenhado; redesenha nítido as que estão à vista
+function pdfResize(zoom, cx, cy) {
+  const box = $('#pdfv');
+  if (!box || !PDFV) return;
+  const fx = (box.scrollLeft + cx) / Math.max(1, box.scrollWidth), fy = (box.scrollTop + cy) / Math.max(1, box.scrollHeight);
+  PDFV.zoom = zoom;
+  PDFV.w = Math.round((box.clientWidth - 2) * zoom);
+  $$('.pdfv-page', box).forEach(el => { const r = el.offsetHeight / Math.max(1, el.offsetWidth); el.style.width = PDFV.w + 'px'; el.style.height = Math.round(PDFV.w * r) + 'px'; });
+  box.scrollLeft = fx * box.scrollWidth - cx; box.scrollTop = fy * box.scrollHeight - cy;
+  const z = $('#pdfZ');
+  if (z) z.textContent = Math.round(zoom * 100) + '%';
+}
+function pdfSharpen() {
+  const box = $('#pdfv');
+  if (!box || !PDFV || !PDFV.obs) return;
+  $$('.pdfv-page', box).forEach(el => { PDFV.obs.unobserve(el); PDFV.obs.observe(el); });   // observar de novo dispara para as páginas à vista
+}
+// pinça com dois dedos no PDF: aproxima e depois redesenha nítido
+const PDFP = { g: null };
+document.addEventListener('touchstart', ev => {
+  const box = ev.target.closest && ev.target.closest('#pdfv');
+  if (!box || !PDFV || ev.touches.length !== 2) return;
+  const t = ev.touches, r = box.getBoundingClientRect();
+  PDFP.g = { z0: PDFV.zoom, z: PDFV.zoom, d0: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1, cx: (t[0].clientX + t[1].clientX) / 2 - r.left, cy: (t[0].clientY + t[1].clientY) / 2 - r.top };
+}, { capture: true, passive: true });
+document.addEventListener('touchmove', ev => {
+  const g = PDFP.g;
+  if (!g || ev.touches.length < 2) return;
+  ev.preventDefault();
+  const t = ev.touches, d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  g.z = Math.max(1, Math.min(5, g.z0 * d / g.d0));
+  pdfResize(g.z, g.cx, g.cy);
+}, { capture: true, passive: false });
+const pdfPinchEnd = ev => { if (PDFP.g && ev.touches.length < 2) { PDFP.g = null; pdfSharpen(); } };
+document.addEventListener('touchend', pdfPinchEnd, true);
+document.addEventListener('touchcancel', pdfPinchEnd, true);
 Object.assign(ACT, {
   pdfZoom(el) {
     if (!PDFV) return false;
-    const box = $('#pdfv'), fy = box ? box.scrollTop / Math.max(1, box.scrollHeight) : 0;
-    PDFV.zoom = Math.max(1, Math.min(3, PDFV.zoom + (+el.dataset.d) * 0.5));
-    pdfLayout();
-    if (box) box.scrollTop = fy * box.scrollHeight;
+    const box = $('#pdfv');
+    if (!box) return false;
+    pdfResize(Math.max(1, Math.min(5, PDFV.zoom + (+el.dataset.d) * 0.5)), box.clientWidth / 2, box.clientHeight / 2);
+    pdfSharpen();
     return false;
   },
   pdfOut(el) {

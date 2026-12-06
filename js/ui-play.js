@@ -206,12 +206,14 @@ function mapCard(a) {
       ${adm ? `<input class="map-name" data-mtext="name" data-mid="${m.id}" value="${esc(m.name)}" placeholder="Nome do mapa">
         <button class="mini eye${m.shown ? ' on' : ''}" data-act="mapShow"${tipText(m.shown ? 'Visível' : 'Oculto', m.shown ? 'Clique para esconder este mapa dos jogadores.' : 'Clique para mostrar este mapa aos jogadores (só os locais marcados como visíveis aparecem).')}>${icon(m.shown ? 'eye' : 'lock')}<span>${m.shown ? 'Visível' : 'Mostrar'}</span></button>
         <button class="mini danger" data-act="mapDel" aria-label="Excluir mapa">✕</button>` : `<b class="map-title">${esc(m.name)}</b>`}
-      <span class="map-zoom"><button class="mini" data-act="mapZoom" data-d="-1" ${z <= 1 ? 'disabled' : ''} aria-label="Diminuir">−</button><b>${Math.round(z * 100)}%</b><button class="mini" data-act="mapZoom" data-d="1" ${z >= 4 ? 'disabled' : ''} aria-label="Aumentar">+</button></span></div>
+      <span class="map-zoom"><button class="mini" data-act="mapZoom" data-d="-1" ${z <= 1 ? 'disabled' : ''} aria-label="Diminuir">−</button><b>${Math.round(z * 100)}%</b><button class="mini" data-act="mapZoom" data-d="1" ${z >= 4 ? 'disabled' : ''} aria-label="Aumentar">+</button>
+        <button class="mini map-full-btn" data-act="mapFull"${tipText('Tela cheia', 'Mostra o mapa ocupando a tela toda. Use dois dedos para aproximar.')}>${S.ui.mapFull ? '✕ Sair' : '⛶ Tela cheia'}</button></span></div>
     ${adm ? `<div class="map-tools"><div class="seg">${toolBtn('move', 'cog', 'Mover')}${toolBtn('mark', 'map', '+ Local')}${toolBtn('tok', 'person', '+ Marcador')}${toolBtn('party', 'party', 'Grupo aqui')}</div>
       ${tool.mode === 'mark' ? `<div class="row"><input id="markName" data-free="1" placeholder="Nome do local (ex.: Vallaki)" autocomplete="off"><select id="markPart" data-free="1"><option value="">Ligar a um capítulo/local…</option>${(a.parts || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>` : ''}
       ${tool.mode === 'tok' ? `<select data-ch="mapTokPick">${mapTokChoices(a)}</select>` : ''}
       <p class="muted small">${hint}</p></div>` : ''}
     <div class="map-stage${adm ? ' edit mode-' + tool.mode : ''}" data-keep="map-stage">
+      ${S.ui.mapFull ? `<div class="map-full-bar"><button class="mini" data-act="mapZoom" data-d="-1" ${z <= 1 ? 'disabled' : ''} aria-label="Diminuir">−</button><b>${Math.round(z * 100)}%</b><button class="mini" data-act="mapZoom" data-d="1" ${z >= 4 ? 'disabled' : ''} aria-label="Aumentar">+</button><button class="mini" data-act="mapFull" aria-label="Sair da tela cheia">✕</button></div>` : ''}
       <div class="map-inner${z < 2 ? ' z1' : ''}" data-map="${m.id}" style="--z:${z};${MAP_AR[src] ? `--ar:${MAP_AR[src]}` : ''}">
         ${src ? `<img class="map-img" src="${esc(src)}" alt="" draggable="false">` : `<div class="map-wait">${m.doc ? 'Carregando o mapa…' : 'Imagem indisponível'}</div>`}
         ${marks.map(k => `<button class="map-mark${k.shown ? '' : ' hid'}" style="left:${k.x}%;top:${k.y}%" data-mk="${k.id}">${icon('map')}<span>${esc(k.name)}</span></button>`).join('')}
@@ -224,6 +226,16 @@ function mapCard(a) {
   </div>`;
 }
 
+function mapFit() {
+  const full = !!S.ui.mapFull && S.ui.view === 'adv' && S.ui.advTab === 'mapa';
+  document.body.classList.toggle('map-full', full);
+  const st = $('.map-stage');
+  if (!st) return;
+  const h = window.innerHeight, bar = id => { const e = $(id); return e && e.offsetParent !== null ? e.offsetHeight : 0; };
+  const avail = full ? h - 8 : Math.min(h * 0.75, h - bar('#topbar') - bar('#bottombar') - 24);
+  st.style.setProperty('--mh', Math.max(220, Math.round(avail)) + 'px');
+}
+window.addEventListener('resize', () => mapFit());
 // proporção de cada imagem de mapa: em 100% o mapa inteiro cabe na tela (também os compridos)
 const MAP_AR = {};
 document.addEventListener('load', ev => {
@@ -398,7 +410,7 @@ function mapUploadLocal(file) {
 async function mapUploadCloud(file, a) {
   await cloudPush();
   let blob = file, type = file.type, fname = file.name;
-  if (file.size > 1.5 * 1048576) { try { blob = await shrinkBig(file, 3000); type = 'image/jpeg'; fname = file.name.replace(/\.\w+$/, '') + '.jpg'; } catch { /* original */ } }
+  if (file.size > 6 * 1048576) { try { blob = await shrinkBig(file, 4000); type = 'image/jpeg'; fname = file.name.replace(/\.\w+$/, '') + '.jpg'; } catch { /* original */ } }
   setStatus('Enviando o mapa…', 'busy');
   const id = crypto.randomUUID(), path = `${a.id}/${id}-${safeName(fname)}`;
   const up = await Cloud.sb.storage.from('docs').upload(path, blob, { contentType: type, upsert: false });
@@ -489,6 +501,7 @@ Object.assign(ACT, {
   // mapa
   mapNew() { const i = $('#mapFile'); if (i) i.click(); return false; },
   mapMode(el) { mapTool().mode = el.dataset.mode; },
+  mapFull() { S.ui.mapFull = !S.ui.mapFull; },
   mapZoom(el) { S.ui.mapZoom = Math.max(1, Math.min(4, (S.ui.mapZoom || 1) + (+el.dataset.d) * 0.5)); },
   mapShow(el) { const m = findMap(el); if (!m) return false; m.shown = !m.shown; mapDocVis(m, m.shown); toast(m.shown ? 'Mapa visível para os jogadores.' : 'Mapa escondido dos jogadores.'); },
   mapDel(el) { const a = curAdv(), m = findMap(el); if (!m || !confirm(`Excluir o mapa "${m.name}" com seus locais e marcadores?${m.doc ? ' (a imagem continua em Documentos)' : ''}`)) return false; a.maps = a.maps.filter(x => x !== m); },
@@ -551,7 +564,7 @@ document.addEventListener('input', ev => {
 });
 
 // histórico de rolagens no painel de dados: lembra se está aberto
-document.addEventListener('toggle', ev => { if (ev.target.id === 'dockHist' && S.ui.view === 'char' && S.ui.dockLogOpen !== ev.target.open) { S.ui.dockLogOpen = ev.target.open; save(); } }, true);
+document.addEventListener('toggle', ev => { if (ev.target.id === 'dockHist' && $('#dock .abil-grid') && S.ui.dockLogOpen !== ev.target.open) { S.ui.dockLogOpen = ev.target.open; save(); } }, true);
 
 // no celular (sem mouse) não existe "passar o mouse": tocar no nome de uma magia abre a descrição
 const touchUI = () => matchMedia('(hover: none), (max-width: 860px)').matches;
@@ -623,7 +636,7 @@ window.addEventListener('resize', () => markHScroll());
 // Voltar fecha a janela/gaveta aberta ou volta para a tela anterior; só sai do site quando acabam os passos.
 const NAV = { ready: false, applying: false, pendingBack: false };
 const navKey = () => (S.ui.view === 'adv' && curAdv() ? `c/${S.ui.adv}/${ADV_TABS.some(t => t[0] === S.ui.advTab) ? S.ui.advTab : 'mesa'}` : `f/${S.ui.char}/${S.ui.tab}`);
-const navOverlay = () => (!$('#modal').hidden ? 'modal' : document.body.classList.contains('open-dock') ? 'dock' : document.body.classList.contains('open-side') ? 'side' : '');
+const navOverlay = () => (!$('#modal').hidden ? 'modal' : document.body.classList.contains('map-full') ? 'map' : document.body.classList.contains('open-dock') ? 'dock' : document.body.classList.contains('open-side') ? 'side' : '');
 const navAuthHash = () => /access_token|refresh_token|type=recovery|error_description/.test(location.hash);
 const navUrl = k => (navAuthHash() ? undefined : location.pathname + location.search + '#' + k);
 function navApply(k) {   // aplica um passo do histórico (ou um link) ao estado da tela; true se mudou algo
@@ -663,11 +676,14 @@ window.addEventListener('popstate', ev => {
   NAV.applying = true;
   try {
     const o = navOverlay();
+    let again = false;
     if (!st || !st.o) {   // fecha o que estiver aberto
       if (o === 'modal') closeModal();
       document.body.classList.remove('open-side', 'open-dock');
+      if (S.ui.mapFull) { S.ui.mapFull = false; again = true; }
     }
     if (st && navApply(st.k)) { save(); render(); }
+    else if (again) { save(); render(); }
     else if (!st && /^#[fc]\//.test(location.hash) && navApply(location.hash.slice(1))) { save(); render(); }
   } finally { NAV.applying = false; }
   // passo de janela que não está mais aberta (ex.: avançar): vira passo de tela

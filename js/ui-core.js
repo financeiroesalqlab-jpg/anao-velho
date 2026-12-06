@@ -417,6 +417,9 @@ function renderDock(d) {
   const inChar = S.ui.view === 'char';
   const c = inChar ? cur() : null;
   if (inChar && !d) d = calc(c);
+  // ficha do painel: a aberta; para o jogador, fora dela (campanha, ficha de outro), sempre o personagem dele
+  const okQ = x => x && !x.draft && !peekOnly(x);
+  const qc = okQ(c) ? c : (CLOUD && !isAdmin() ? S.chars.find(x => ownChar(x) && !x.npc && okQ(x)) : null) || null;
   const mode = S.ui.rollMode;
   const tray = trayState();
   $('#dock').innerHTML = `
@@ -432,8 +435,8 @@ function renderDock(d) {
       ${CLOUD && (isAdmin() || S.chars.some(x => ownChar(x) && (Cloud.meta[x.id] || {}).campaign_id)) ? `<div class="dock-secret">${rollToggle()}</div>` : ''}
       <div id="dockLast"></div>
     </div>
-    ${inChar && !c.draft && !peekOnly(c) ? quickSheet(c, d) : ''}
-    <details class="dock-hist" id="dockHist"${S.ui.dockLogOpen || !inChar ? ' open' : ''}><summary>${icon('dice')} Histórico de rolagens <em id="dockCnt">${LOG.length || ''}</em></summary><div id="dockLog"></div></details>`;
+    ${qc ? (qc !== c ? `<p class="dock-who">${icon('person')} Rolagens de <b>${esc(qc.name || 'seu personagem')}</b></p>` : '') + quickSheet(qc, qc === c ? d : calc(qc)) : ''}
+    <details class="dock-hist" id="dockHist"${S.ui.dockLogOpen || !qc ? ' open' : ''}><summary>${icon('dice')} Histórico de rolagens <em id="dockCnt">${LOG.length || ''}</em></summary><div id="dockLog"></div></details>`;
   renderDockLog();
 }
 
@@ -516,6 +519,7 @@ function render() {
   restore();
   cloudAfterRender();
   if (typeof markHScroll === 'function') markHScroll();
+  if (typeof mapFit === 'function') mapFit();
   if (typeof navSync === 'function') navSync();
 }
 
