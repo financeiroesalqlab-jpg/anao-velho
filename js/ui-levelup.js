@@ -31,7 +31,8 @@ function asiValid(e) {
 function openLevelUp() {
   const c = cur();
   if (c.level >= 20) return;
-  lvlUp = { hpMode: 'avg', rolled: null, subclass: c.subclass, asi: { type: 'asi2', a: '', b: '', feat: '', featAbil: '' } };
+  const r = c.lvlRoll && c.lvlRoll.L === c.level + 1 ? c.lvlRoll.v : null;   // já rolou para este nível: vale o que saiu
+  lvlUp = { hpMode: r != null ? 'roll' : 'avg', rolled: r, subclass: c.subclass, asi: { type: 'asi2', a: '', b: '', feat: '', featAbil: '' } };
   renderLevelUp();
 }
 
@@ -103,9 +104,10 @@ function renderLevelUp() {
 
     <div class="section"><h4>${icon('hp')} Pontos de vida</h4>
       <div class="seg wide">
-        <button data-act="luHp" data-m="avg" class="${lvlUp.hpMode === 'avg' ? 'on' : ''}">Usar a média (${avgHit(k)})</button>
-        <button data-act="luHp" data-m="roll" class="${lvlUp.hpMode === 'roll' ? 'on' : ''}">${icon('d' + (k.hd === 6 ? 6 : k.hd))} Rolar 1d${k.hd}${lvlUp.rolled != null ? ` — saiu <b>${lvlUp.rolled}</b>` : ''}</button>
+        <button data-act="luHp" data-m="avg" class="${lvlUp.hpMode === 'avg' ? 'on' : ''}" ${lvlUp.rolled != null ? 'disabled' : ''}>Usar a média (${avgHit(k)})</button>
+        <button data-act="luHp" data-m="roll" class="${lvlUp.hpMode === 'roll' ? 'on' : ''}" ${lvlUp.rolled != null ? 'disabled' : ''}>${icon('d' + (k.hd === 6 ? 6 : k.hd))} ${lvlUp.rolled != null ? `Rolou 1d${k.hd}: <b>${lvlUp.rolled}</b>` : `Rolar 1d${k.hd}`}</button>
       </div>
+      <p class="muted small">${lvlUp.rolled != null ? 'O dado já foi rolado: o resultado vale e não dá para rolar de novo nem voltar para a média.' : 'Escolha antes: se rolar, vale o que sair (só uma vez).'}</p>
       ${hpGain != null ? `<p>Ganho: <span class="diff">+${hpGain} PV</span> (dado ${gainDie} ${sgn(con)} CON${before.perLvl ? ' +' + before.perLvl + ' bônus' : ''}) · PV máximo: ${before.hp} → <span class="diff">${after.hp}</span></p>` : '<p class="warn">Clique em “Rolar” para rolar o dado.</p>'}
     </div>
 
@@ -132,7 +134,18 @@ Object.assign(ACT, {
     renderLevelUp(); return false;
   },
   closeModal() { closeModal(); return false; },
-  luHp(el) { lvlUp.hpMode = el.dataset.m; if (el.dataset.m === 'roll') lvlUp.rolled = rollDie(getClass(cur()).hd); renderLevelUp(); return false; },
+  luHp(el) {
+    const c = cur(), k = getClass(c), L = c.level + 1;
+    if (lvlUp.rolled != null) return false;   // já rolou: não troca nem rola de novo
+    if (el.dataset.m === 'avg') { lvlUp.hpMode = 'avg'; renderLevelUp(); return false; }
+    const e = doRoll({ expr: '1d' + k.hd, label: `Pontos de vida — nível ${L}`, who: c.name || '', adv: null });
+    if (!e) return false;
+    lvlUp.hpMode = 'roll'; lvlUp.rolled = e.total;
+    c.lvlRoll = { L, v: e.total };   // guardado na ficha: fechar e abrir a janela não deixa rolar de novo
+    save();
+    if (typeof cloudLogRoll === 'function') cloudLogRoll(e, { cid: c.id });
+    renderLevelUp(); return false;
+  },
   luSub(el) { lvlUp.subclass = el.dataset.id; renderLevelUp(); return false; },
   luFeatPick(el) { lvlUp.asi.feat = lvlUp.asi.feat === el.dataset.id ? '' : el.dataset.id; lvlUp.asi.featAbil = ''; renderLevelUp(); return false; },
   luAsiType(el) { Object.assign(lvlUp.asi, { type: el.dataset.t, a: '', b: '', feat: '', featAbil: '' }); renderLevelUp(); return false; },

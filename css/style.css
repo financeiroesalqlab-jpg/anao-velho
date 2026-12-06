@@ -1279,3 +1279,6 @@ body.map-full .map-inner { flex: none; margin: auto; }
 .dark-gifts[open] summary h2 { margin-bottom: 8px; }
 .dark-gifts textarea { min-height: 90px; width: 100%; }
 @media (max-width: 420px) { .adv-tabs > button { min-width: 0; padding-left: 2px; padding-right: 2px; } .tk-grid { grid-template-columns: 1fr; } .tk-slot { grid-template-columns: 92px 1fr; } .tk-card { width: 92px; } }
+
+/* rolagem por cima das janelas (ex.: PV ao subir de nível) */
+#rollpop { z-index: 1100; }

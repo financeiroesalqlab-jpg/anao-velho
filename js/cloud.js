@@ -424,7 +424,7 @@ function onRemoteCamp(p) {
 // ---------------------------------------------------------------- permissões na interface
 const READ_OK = new Set(['selChar', 'selAdv', 'goTab', 'dockTab', 'rollMode', 'trayAdd', 'trayDel', 'trayMod', 'trayClear', 'trayRoll', 'closeRoll', 'rules', 'about',
   'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle', 'partToggle', 'docOpen', 'sceneGo',
-  'advTab', 'sceneInfo', 'rollSecret', 'mapSel', 'mapZoom', 'mapInfo', 'drawer', 'spellOpen', 'goTab']);
+  'advTab', 'sceneInfo', 'rollSecret', 'mapSel', 'mapZoom', 'mapFull', 'mapInfo', 'drawer', 'spellOpen', 'goTab']);
 function cloudBlocks(act, el) {
   if (!CLOUD || isAdmin() || READ_OK.has(act)) return false;
   if (S.ui.view === 'adv' || /^adv|Adv$/.test(act)) {
