@@ -31,6 +31,7 @@ Descrições são **resumos escritos de memória** (não o texto dos livros). Ca
 - Subida de nível com assistente (PV média/rolado, subclasse, aumento de atributo ou talento).
 - Aventuras/campanhas: grupo, teste em grupo, iniciativa com ordem de turnos, monstros/NPCs com ataque, descanso em grupo, anotações.
 - Importar/exportar JSON (personagem ou backup completo).
+- **Celular e tablet:** abaixo de 1100 px aparece uma barra superior com "Fichas" (lista de personagens/campanhas) e "Dados" (bandeja e ficha rápida), que abrem como gavetas; o painel de dados vira gaveta à direita. Abaixo de 860 px a lista lateral também vira gaveta, a página inteira rola, as abas ficam grudadas no topo e roláveis na horizontal. Abaixo de 600 px: cabeçalho compacto, campos em uma coluna, botões com área de toque maior, grupo da aventura em cartões, janela de rolagem na largura da tela. Dicas: um toque mostra, tocar fora esconde.
 - **Site**: cadastro com confirmação por e-mail, login, campanhas separadas, mestre (admin) vê e edita tudo, jogador vê só os próprios personagens e as campanhas em que entrou. **Só o mestre libera subida de nível.**
 
 ## Estrutura de arquivos
@@ -97,6 +98,7 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 - **2.0.0** — "super aplicativo": 499 magias, 45 raças, 120 subclasses, tooltips, aventuras, iniciativa, ícones, tema gótico.
 - **2.1.0** — descrições em quase tudo, nova animação dos dados, seletores em chips, concentração, bestiário, descanso em grupo, regras rápidas.
 - **2.2.0** — bandeja de dados, retrato do personagem, modo site "Anão Velho" (login, campanhas, permissões).
+- **2.3.0** — site otimizado para celular e tablet (barra superior, gavetas, abas roláveis, grupo em cartões).
 
 ## Pendências / ideias
 
@@ -107,7 +109,7 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 
 ## Estado atual
 
-Atualizado em 06/12/2026 (versão 2.2.0).
+Atualizado em 06/12/2026 (versão 2.3.0 — responsivo testado em 375×812, 768×1024, 1024×768 e 1400×900, sem elementos vazando da tela em nenhuma aba).
 
 - **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (privado, branch `main`).
 - **GitHub Pages:** ainda NÃO ativado — o plano gratuito só permite Pages em repositório público.

@@ -11,6 +11,12 @@ function download(name, data) {
 }
 
 Object.assign(ACT, {
+  drawer(el) {
+    const b = document.body, d = el.dataset.d, cls = 'open-' + d, other = d === 'side' ? 'open-dock' : 'open-side';
+    b.classList.remove(other);
+    b.classList.toggle(cls);
+    return false;
+  },
   selChar(el) { S.ui.view = 'char'; S.ui.char = el.dataset.id; },
   newChar() { const c = blankChar(); S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem'; },
   dupChar(el, c) { const n = migrateChar(JSON.parse(JSON.stringify(c))); n.id = uid(); n.name = c.name + ' (cópia)'; S.chars.push(n); S.ui.char = n.id; },
@@ -96,10 +102,13 @@ document.addEventListener('click', ev => {
     return;
   }
   if (ev.target.id === 'modal') { closeModal(); return; }
+  if (ev.target.id === 'scrim') { document.body.classList.remove('open-side', 'open-dock'); return; }
   const el = ev.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const fn = ACT[el.dataset.act];
   if (!fn) return;
+  // no celular, escolher algo na lista lateral fecha a gaveta
+  if (el.closest('#side') && el.dataset.act !== 'drawer') document.body.classList.remove('open-side');
   if (cloudBlocks(el.dataset.act, el)) return;
   if (fn(el, cur(), ev) === false) return;
   save(); render();
@@ -144,7 +153,10 @@ document.addEventListener('submit', ev => {
   save(); render();
 });
 
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#modal').hidden) closeModal(); });
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape') return;
+  if (!$('#modal').hidden) closeModal(); else document.body.classList.remove('open-side', 'open-dock');
+});
 
 // reduz a imagem para 360×360 (recorte central) e guarda como JPEG dentro do personagem (~30–50 KB)
 function shrinkImage(file, size = 360) {

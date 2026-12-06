@@ -609,3 +609,124 @@ form.expr { margin-top: 6px; }
 .camp-code b { font: 700 15px var(--title); letter-spacing: .14em; color: var(--gold2); background: #120f16; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--gold-d); }
 .lvl-free { animation: pulse 1.2s ease-in-out infinite; }
 body.cloud .hero-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ================= v2.3 — celular e tablet ================= */
+.topbar, #scrim { display: none; }
+@supports (height: 100dvh) { .app, #main { height: 100dvh; } }
+
+/* tablet e telas médias: painel de dados vira gaveta à direita */
+@media (max-width: 1100px) {
+  :root { --tb: 54px; }
+  .topbar { display: flex; position: fixed; top: 0; left: 0; right: 0; height: var(--tb); z-index: 860; align-items: center; gap: 8px; padding: 0 10px;
+    padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right));
+    background: linear-gradient(180deg, #1f1925, #151118); border-bottom: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0, 0, 0, .45); }
+  .tb-btn { flex-direction: column; gap: 0; padding: 4px 10px; min-width: 54px; min-height: 44px; background: #120f16; border-color: var(--line); font: 600 10px var(--title); color: var(--muted); letter-spacing: .04em; }
+  .tb-btn .ic { font-size: 21px; color: var(--gold); }
+  .tb-menu { display: none; }
+  .tb-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; cursor: default; }
+  .tb-title .badge { width: 34px; height: 34px; font-size: 20px; }
+  .tb-title b { font-family: var(--deco); font-size: 15.5px; color: #fff3df; }
+  body.open-dock .tb-dice { border-color: var(--gold); color: var(--gold2); }
+  body.open-side .tb-menu { border-color: var(--gold); color: var(--gold2); }
+
+  .app { grid-template-columns: 220px minmax(0, 1fr); padding-top: var(--tb); box-sizing: border-box; }
+  #main { height: auto; min-height: 0; }
+  .dock { position: fixed; top: var(--tb); right: 0; bottom: 0; width: min(340px, 90vw); z-index: 850; transform: translateX(105%); transition: transform .25s ease;
+    box-shadow: -10px 0 40px rgba(0, 0, 0, .6); padding-bottom: env(safe-area-inset-bottom); }
+  body.open-dock .dock { transform: none; }
+  #scrim { position: fixed; inset: var(--tb) 0 0 0; z-index: 845; background: rgba(6, 4, 8, .6); backdrop-filter: blur(2px); }
+  body.open-dock #scrim, body.open-side #scrim { display: block; }
+  .play-grid, .adv-cols { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* celular e tablet em pé: a lista de personagens também vira gaveta (à esquerda) */
+@media (max-width: 860px) {
+  .tb-menu { display: flex; }
+  .tb-title { cursor: pointer; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { position: fixed; top: var(--tb); left: 0; bottom: 0; width: min(310px, 86vw); z-index: 850; transform: translateX(-105%); transition: transform .25s ease;
+    box-shadow: 10px 0 40px rgba(0, 0, 0, .6); padding-bottom: env(safe-area-inset-bottom); }
+  body.open-side .side { transform: none; }
+  .side .brand { padding: 12px 14px; }
+
+  /* abas roláveis na horizontal, com área de toque maior */
+  .tabs { overflow-x: auto; scrollbar-width: none; padding: 0 4px; -webkit-overflow-scrolling: touch; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: 0 0 auto; min-width: 74px; padding: 8px 6px 7px; font-size: 11px; }
+  .tabs button span { overflow: visible; }
+
+  #content { padding: 12px 12px calc(90px + env(safe-area-inset-bottom)); }
+  .card { padding: 14px 14px; }
+  .modal-bg { padding: 10px; }
+  .modal { padding: 18px 16px 0; max-height: 94dvh; }
+}
+
+/* celular */
+@media (max-width: 600px) {
+  body { font-size: 16px; }
+  .hero { gap: 10px; padding: 12px; }
+  .crest { width: 54px; height: 54px; font-size: 32px; }
+  .crest.has-img { width: 60px; height: 60px; }
+  .hero-main { flex: 1 1 0; }
+  .hero-main h1 { font-size: 19px; }
+  .hero-main p { font-size: 13.5px; }
+  .pills { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .pills::-webkit-scrollbar { display: none; }
+  .pill { flex: 1 0 56px; }
+  .hero-actions { order: 4; width: 100%; flex-wrap: wrap; }
+  .hero-actions .primary { flex: 1; justify-content: center; }
+  .hero.adv .chips { flex-wrap: nowrap; overflow-x: auto; }
+
+  .row > div { flex-basis: 100%; }
+  .id-wrap { flex-direction: column; align-items: center; }
+  .id-fields { width: 100%; }
+  .align-pick .chip { flex-basis: calc(50% - 4px); font-size: 13.5px; }
+  .grid-pick, .grid-pick.small-pick, .grid-pick.sub-pick { grid-template-columns: minmax(0, 1fr); }
+  .npc-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .npc-form > div:first-child { grid-column: 1 / -1; }
+  table.info th { width: 110px; }
+  .sheet .cols { display: block; }
+  .card table.order, .card table.prog { display: block; overflow-x: auto; }
+  h2 { font-size: 18px; }
+
+  /* toque: botões e chips com pelo menos ~40px de altura */
+  button, .chip, select, input { min-height: 40px; }
+  .mini, .tray-chip, .tray-mod .mini, .pop-x, .tabs button, .pill, .die, .tb-btn { min-height: 0; }
+  input, select, textarea { font-size: 16px; }   /* evita o zoom automático do iPhone ao focar */
+
+  #rollpop { min-width: 0; width: calc(100vw - 16px); max-width: none; bottom: calc(10px + env(safe-area-inset-bottom)); }
+  #rollpop .roll.big { gap: 12px; padding: 14px 34px 14px 14px; }
+  #rollpop .roll.big .roll-total { width: 74px; min-width: 74px; height: 80px; }
+  #rollpop .roll.big .roll-total span { font-size: 32px; }
+  .tooltip { max-width: calc(100vw - 16px); font-size: 14.5px; }
+  .toast { top: calc(var(--tb) + 8px); max-width: calc(100vw - 24px); text-align: center; }
+  .portrait-big img { width: 100%; }
+  .auth-box { padding: 20px 18px 18px; }
+}
+@media print { .topbar, #scrim { display: none !important; } .app { padding-top: 0 !important; } }
+
+/* celular/tablet em pé: a página inteira rola (o cabeçalho sobe junto) e as abas grudam no topo */
+@media (max-width: 860px) {
+  #main { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #content { flex: none; overflow: visible; }
+  #main .tabs { position: sticky; top: 0; z-index: 20; }
+  #main > * { flex-shrink: 0; }
+}
+
+/* celular: grupo da aventura em cartões em vez de tabela larga */
+@media (max-width: 600px) {
+  table.party, table.party tbody { display: block; }
+  table.party tr:first-child { display: none; }
+  table.party tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  table.party td { display: block; padding: 0; border: 0; }
+  table.party td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  table.party td:nth-child(3) { grid-column: 2; grid-row: 1; text-align: center; }
+  table.party td:nth-child(4) { grid-column: 3; grid-row: 1; text-align: center; }
+  table.party td:nth-child(3)::before { content: 'CA'; display: block; font: 600 10px var(--title); color: var(--muted); letter-spacing: .08em; }
+  table.party td:nth-child(4)::before { content: 'PERC.'; display: block; font: 600 10px var(--title); color: var(--muted); letter-spacing: .08em; }
+  table.party td:nth-child(7) { grid-column: 4; grid-row: 1; }
+  table.party td:nth-child(2), table.party td:nth-child(5), table.party td:nth-child(6) { grid-column: 1 / -1; }
+  table.party td.atk-cell { display: flex; flex-wrap: wrap; gap: 6px; }
+  table.party .hpctl input { width: 70px; }
+  .group-res { flex-wrap: wrap; }
+}

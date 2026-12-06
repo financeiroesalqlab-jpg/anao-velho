@@ -54,6 +54,8 @@ function renderAdventure() {
       <td>${bar(hp, max)}${hpCtl(o.kind, o.id)}</td><td class="c">${ac}</td></tr>`;
   }).join('');
 
+  const fresh = lastView !== 'adv|' + a.id;
+  lastView = 'adv|' + a.id;
   $('#main').innerHTML = `
   <header class="hero adv" style="--cls:#b3283a">
     <div class="crest">${icon(a.icon || 'castle')}</div>
@@ -113,6 +115,7 @@ function renderAdventure() {
     <div class="card"><h2>${icon('notes')} Anotações da aventura</h2>
       <textarea data-atext="notes" style="min-height:140px" placeholder="Pistas, nomes de NPCs, tesouros, o que aconteceu na última sessão…">${esc(a.notes)}</textarea></div>
   </section>`;
+  if (fresh) { $('#main').scrollTop = 0; $('#content').scrollTop = 0; }
 }
 
 Object.assign(ACT, {

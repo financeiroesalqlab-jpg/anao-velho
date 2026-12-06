@@ -1,7 +1,7 @@
 {
   "name": "forja-de-herois-5e",
   "productName": "Forja de Herois 5e",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Criador e gerenciador de personagens para a 5ª edição",
   "main": "main.js",
   "scripts": {

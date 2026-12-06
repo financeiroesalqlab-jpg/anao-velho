@@ -133,6 +133,10 @@ document.addEventListener('mouseover', ev => {
   if (el) showTip(el); else hideTip();
 });
 document.addEventListener('scroll', hideTip, true);
+document.addEventListener('touchstart', ev => {
+  const el = ev.target.closest && ev.target.closest('[data-tip],[data-spell]');
+  if (!el && !(ev.target.closest && ev.target.closest('#tooltip'))) hideTip();
+}, { passive: true });
 
 // ---------------------------------------------------------------- dados
 const rollDie = d => 1 + Math.floor(Math.random() * d);
@@ -327,13 +331,17 @@ function renderChar() {
   const c = cur(), d = calc(c);
   playState(c, d);
   const key = c.id + '|' + S.ui.tab;
-  const old = $('#content');
+  const scroller = () => (narrow() ? $('#main') : $('#content'));
+  const old = scroller();
   const scroll = old && lastView === key ? old.scrollTop : 0;
   lastView = key;
   $('#main').innerHTML = charHeader(c, d) +
     `<nav class="tabs">${Object.entries(TABS).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, TAB_DESC[id] || '')}>${icon(t.icon)}<span>${t.label}</span></button>`).join('')}</nav>
      <section id="content" class="tab-${S.ui.tab}">${TABS[S.ui.tab].render(c, d)}</section>`;
-  $('#content').scrollTop = scroll;
+  scroller().scrollTop = scroll;
+  // aba ativa sempre visível na barra de abas (celular)
+  const tabs = $('#main .tabs'), act = tabs && $('.active', tabs);
+  if (act && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2;
   return d;
 }
 
@@ -399,10 +407,26 @@ function quickSheet(c, d) {
 }
 
 // ---------------------------------------------------------------- desenho geral
+const narrow = () => matchMedia('(max-width: 860px)').matches;
+// barra superior usada no celular e no tablet (abre a lista de personagens e o painel de dados)
+function renderTopbar() {
+  const el = $('#topbar');
+  if (!el) return;
+  const adv = S.ui.view === 'adv' ? curAdv() : null, c = adv ? null : cur();
+  const title = adv ? adv.name : (c.name || 'Sem nome');
+  const sub = adv ? (CLOUD ? 'Campanha' : 'Aventura') : `${raceProps(c).name} · ${getClass(c).name} ${c.level}`;
+  const k = c ? getClass(c) : null;
+  el.innerHTML = `<button class="tb-btn tb-menu" data-act="drawer" data-d="side" aria-label="Personagens e campanhas">${icon('person')}<span>Fichas</span></button>
+    <div class="tb-title" data-act="drawer" data-d="side">${c ? `<span class="badge${c.portrait ? ' has-img' : ''}" style="--cls:${k.color || '#d9a441'}">${portrait(c, k)}</span>` : `<span class="badge" style="--cls:#b3283a">${icon(adv.icon || 'castle')}</span>`}
+      <span class="li-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span></div>
+    <button class="tb-btn tb-dice" data-act="drawer" data-d="dock" aria-label="Dados e ficha rápida">${icon('d20')}<span>Dados</span></button>`;
+}
+
 function render() {
   const restore = keepState();
   TIPS = [];
   hideTip();
+  renderTopbar();
   if (S.ui.view === 'adv' && !curAdv()) S.ui.view = 'char';
   renderSide();
   let d = null;
