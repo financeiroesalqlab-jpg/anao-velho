@@ -487,6 +487,7 @@ function render() {
   renderDock(d);
   restore();
   cloudAfterRender();
+  if (typeof markHScroll === 'function') markHScroll();
 }
 
 // ---------------------------------------------------------------- modal

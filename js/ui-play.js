@@ -9,11 +9,12 @@ function tokOf(c) {
   return { id: c.id, name: c.name || 'Sem nome', portrait: c.portrait || '', color: k.color || '#d9a441', icon: k.icon || k.id, npc: !!c.npc };
 }
 const tokMon = n => ({ id: 'n:' + n.id, name: n.name, portrait: '', color: MON_COLOR, icon: 'skull', mon: true });
+const shortName = n => { const w = String(n || '').trim().split(/\s+/).filter(Boolean), last = w[w.length - 1] || ''; const f = w.find(x => x.length > 3 && !/^(sir|lady|lorde?|dona?|frei)$/i.test(x)) || w[0] || ''; return f + (/^\d+$/.test(last) && f !== last ? ' ' + last : ''); };
 function tokHtml(t, o = {}) {
   const kind = t.mon ? ' mon' : t.npc ? ' npc' : '';
   return `<span class="tok${o.cls ? ' ' + o.cls : ''}${kind}" style="--cls:${esc(t.color || '#d9a441')};${o.style || ''}"${o.attr || ''}>` +
     `<span class="tok-pic">${t.portrait ? `<img src="${esc(t.portrait)}" alt="" draggable="false">` : icon(t.icon || 'person')}</span>` +
-    `${o.noName ? '' : `<b class="tok-name">${esc(t.name)}</b>`}${o.extra || ''}</span>`;
+    `${o.noName ? '' : `<b class="tok-name">${esc(o.short ? shortName(t.name) : t.name)}</b>`}${o.extra || ''}</span>`;
 }
 const sameTok = (x, y) => stableJSON(x) === stableJSON(y);
 
@@ -211,11 +212,12 @@ function mapCard(a) {
       ${tool.mode === 'tok' ? `<select data-ch="mapTokPick">${mapTokChoices(a)}</select>` : ''}
       <p class="muted small">${hint}</p></div>` : ''}
     <div class="map-stage${adm ? ' edit mode-' + tool.mode : ''}" data-keep="map-stage">
-      <div class="map-inner" data-map="${m.id}" style="width:${z * 100}%">
+      <div class="map-inner${z < 2 ? ' z1' : ''}" data-map="${m.id}" style="width:${z * 100}%">
         ${src ? `<img class="map-img" src="${esc(src)}" alt="" draggable="false">` : `<div class="map-wait">${m.doc ? 'Carregando o mapa…' : 'Imagem indisponível'}</div>`}
         ${marks.map(k => `<button class="map-mark${k.shown ? '' : ' hid'}" style="left:${k.x}%;top:${k.y}%" data-mk="${k.id}">${icon('map')}<span>${esc(k.name)}</span></button>`).join('')}
-        ${toks.map(t => tokHtml(t, { cls: 'map-tok', style: `left:${t.x}%;top:${t.y}%`, attr: ` data-tk="${esc(t.id)}"` })).join('')}
+        ${toks.map((t, i) => tokHtml(t, { cls: 'map-tok' + (i % 2 ? ' up' : ''), short: true, style: `left:${t.x}%;top:${t.y}%`, attr: ` data-tk="${esc(t.id)}" title="${esc(t.name)}"` })).join('')}
       </div></div>
+    ${toks.length && z < 2 ? '<p class="muted small map-zhint">Toque num marcador para ver quem é, ou aumente o zoom (+) para ver os nomes no mapa.</p>' : ''}
     ${toks.length || marks.length ? `<div class="map-legend">${marks.map(k => `<button class="chip${k.shown ? '' : ' dim'}" data-act="mapInfo" data-mk="${k.id}">${icon('map')} ${esc(k.name)}${k.part && pName(k.part) ? ` <small>${esc(pName(k.part))}</small>` : ''}</button>`).join('')}
       ${toks.map(t => `<button class="chip tok-chip" data-act="mapInfo" data-tk="${esc(t.id)}">${tokHtml(t, { noName: true, cls: 'xs' })} ${esc(t.name)}</button>`).join('')}</div>` : ''}
     ${adm ? `<p class="btn-row">${newBtns}</p>` : ''}
@@ -531,3 +533,35 @@ function renderBottombar() {
     + (camp ? btn(inAdv, `data-act="selAdv" data-id="${camp.id}"`, 'map', CLOUD ? 'Campanha' : 'Aventura', req ? '!' : (camp.combat && camp.combat.active ? '⚔' : '')) : '')
     + btn(false, 'data-act="drawer" data-d="dock"', 'd20', 'Dados');
 }
+
+// ---------------------------------------------------------------- menus que rolam para o lado: seta indicando que há mais
+const HS_SEL = '.tabs, .pills, .hero.adv .chips, .scroll-x, table.order, table.prog';
+const HS_NUDGED = new Set();
+function hsUpdate(el) {
+  const max = el.scrollWidth - el.clientWidth, more = max > 4;
+  el.classList.toggle('hs-r', more && el.scrollLeft < max - 4);
+  el.classList.toggle('hs-l', more && el.scrollLeft > 4);
+  return more;
+}
+function markHScroll() {
+  $$(HS_SEL).forEach(el => {
+    if (!hsUpdate(el)) return;
+    // a aba ativa fica sempre à vista (senão, ao tocar em "Equipamento", a barra volta para o começo)
+    const act = el.querySelector(':scope > .active, :scope > .on');
+    if (act && el.scrollLeft === 0) {
+      const r = act.offsetLeft + act.offsetWidth - el.clientWidth;
+      if (r > 0) { el.scrollLeft = r + 24; hsUpdate(el); return; }
+    }
+    // na primeira vez que cada menu aparece no celular, um "empurrãozinho" mostra que ele rola
+    const key = el.className.split(' ')[0];
+    if (HS_NUDGED.has(key) || el.scrollLeft > 0 || !touchUI()) return;
+    HS_NUDGED.add(key);
+    setTimeout(() => {
+      if (!el.isConnected) return;
+      el.scrollTo({ left: 56, behavior: 'smooth' });
+      setTimeout(() => el.isConnected && el.scrollTo({ left: 0, behavior: 'smooth' }), 500);
+    }, 600);
+  });
+}
+document.addEventListener('scroll', ev => { const t = ev.target; if (t && t.matches && t.matches(HS_SEL)) hsUpdate(t); }, { capture: true, passive: true });
+window.addEventListener('resize', () => markHScroll());

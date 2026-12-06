@@ -168,7 +168,7 @@ function initCard(a) {
     else if (c && !c.npc) { const d = calc(c); playState(c, d); hp = hpBar(c.play.hp, d.hp) + (mine ? hpCtl('c', c.id) : ''); }
     else { const s = HP_STATE[o.st || 'ok']; hp = `<span class="tag ${s[1]}">${s[0]}</span>`; }
     const ac = adm ? (c ? calc(c).ac : n.ac) : null;
-    return `<div class="ord-row${turn ? ' turn' : ''}${o.st === 'down' ? ' down' : ''}${mine ? ' mine' : ''}">
+    return `<div class="ord-row ini${turn ? ' turn' : ''}${o.st === 'down' ? ' down' : ''}${mine ? ' mine' : ''}">
       ${adm ? `<input type="number" class="initv" data-ch="advInit" data-i="${i}" value="${o.init}" inputmode="numeric">` : `<b class="initv ro">${o.init}</b>`}
       ${tokHtml(t, { noName: true, cls: 'sm' })}
       <div class="ord-name"><b>${esc(t.name)}</b>${turn ? ' <span class="tag ok">vez</span>' : ''}${adm && ac !== null ? `<small>CA ${ac}</small>` : ''}</div>
@@ -197,7 +197,7 @@ function monstersCard(a) {
       <div><label>&nbsp;</label><button class="primary">Adicionar</button></div>
     </form>
     <datalist id="monsterList">${MONSTERS.map(m => `<option value="${esc(m[0])}">CA ${m[1]} · ${m[2]} PV · ataque ${sgn(m[4])} (${m[5]})</option>`).join('')}</datalist>
-    ${a.npcs.length ? `<div class="ord-list">${a.npcs.map(n => `<div class="ord-row${n.hp <= 0 ? ' down' : ''}">${tokHtml(tokMon(n), { noName: true, cls: 'sm' })}
+    ${a.npcs.length ? `<div class="ord-list">${a.npcs.map(n => `<div class="ord-row mon${n.hp <= 0 ? ' down' : ''}">${tokHtml(tokMon(n), { noName: true, cls: 'sm' })}
       <div class="ord-name"><b>${esc(n.name)}</b><small>CA ${n.ac}</small></div><div class="ord-hp">${hpBar(n.hp, n.hpMax)}${hpCtl('n', n.id)}</div>
       <div class="ord-act"><button class="rollbtn"${rollAttr(d20(+n.init || 0), 'Iniciativa', { who: n.name })}${tipText('Iniciativa', 'Rola a iniciativa só desta criatura.')}>${icon('init')} ${sgn(+n.init || 0)}</button>${n.dmg ? `<button class="rollbtn dmg"${rollAttr(d20(+n.atk || 0), 'Ataque — ' + n.name, { who: n.name, dmg: n.dmg, dt: n.dt || '', kind: 'atk' })}${tipText('Ataque de ' + n.name, `Acerto ${sgn(+n.atk || 0)} · dano ${n.dmg} ${n.dt || ''}. Depois do ataque aparece o botão para rolar o dano.`)}>${icon('clash')} ${sgn(+n.atk || 0)}</button>` : ''}
       <button class="mini danger" data-act="advDelNpc" data-id="${n.id}" aria-label="Remover">✕</button></div></div>`).join('')}</div>

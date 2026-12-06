@@ -267,9 +267,9 @@ TABS.atributos = { label: 'Atributos', icon: 'for', render(c, d) {
         if (c.method === 'pointbuy') input = `<button class="step" data-act="pb" data-a="${a}" data-d="-1" ${c.base[a] <= 8 ? 'disabled' : ''}>−</button><b class="pbv">${c.base[a]}</b><button class="step" data-act="pb" data-a="${a}" data-d="1" ${c.base[a] >= 15 ? 'disabled' : ''}>+</button>`;
         else if (c.method === 'array') input = `<select data-ch="arr" data-a="${a}"><option value="">—</option>${STANDARD_ARRAY.map(v => `<option ${+c.base[a] === v ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
         else input = `<input type="number" min="1" max="20" data-ch="manual" data-a="${a}" value="${c.base[a]}">`;
-        const cell = v => `<td class="c">${v ? sgn(v) : '<span class="muted">—</span>'}</td>`;
-        return `<tr><td${tipText(n, ABIL_DESC[a])}><span class="abil-name">${icon(a)} <b>${n}</b></span></td><td class="c">${input}</td>${cell(p.racial)}${cell(p.asi)}${cell(p.feat)}
-          <td class="c big">${d.scores[a]}</td><td class="c big gold">${sgn(d.md[a])}</td></tr>`;
+        const cell = (v, l) => `<td class="c ab-b" data-l="${l}">${v ? sgn(v) : '<span class="muted">—</span>'}</td>`;
+        return `<tr><td${tipText(n, ABIL_DESC[a])}><span class="abil-name">${icon(a)} <b>${n}</b></span></td><td class="c ab-in">${input}</td>${cell(p.racial, 'Raça')}${cell(p.asi, 'Níveis')}${cell(p.feat, 'Talentos')}
+          <td class="c big ab-t" data-l="Total">${d.scores[a]}</td><td class="c big gold ab-m" data-l="Mod.">${sgn(d.md[a])}</td></tr>`;
       }).join('')}
     </table>
     ${c.method === 'array' && new Set(Object.values(c.base)).size < 6 ? '<p class="warn">Cada valor do arranjo padrão deve ser usado uma única vez.</p>' : ''}
