@@ -226,12 +226,14 @@ function mapCard(a) {
   </div>`;
 }
 
+let MAP_VH = { w: 0, h: 0 };   // maior altura vista nesta largura (ignora o teclado)
 function mapFit() {
   const full = !!S.ui.mapFull && S.ui.view === 'adv' && S.ui.advTab === 'mapa';
   document.body.classList.toggle('map-full', full);
   const st = $('.map-stage');
   if (!st) return;
-  const h = window.innerHeight, bar = id => { const e = $(id); return e && e.offsetParent !== null ? e.offsetHeight : 0; };
+  if (MAP_VH.w !== window.innerWidth || window.innerHeight > MAP_VH.h) MAP_VH = { w: window.innerWidth, h: window.innerHeight };
+  const h = MAP_VH.h, bar = id => { const e = $(id); return e && e.offsetParent !== null ? e.offsetHeight : 0; };
   const avail = full ? h - 8 : Math.min(h * 0.75, h - bar('#topbar') - bar('#bottombar') - 24);
   st.style.setProperty('--mh', Math.max(220, Math.round(avail)) + 'px');
 }
@@ -288,7 +290,10 @@ document.addEventListener('pointerdown', ev => {
   const inner = ev.target.closest && ev.target.closest('.map-inner');
   if (!inner || ev.button > 0 || PINCH.g || (mapDrag && ev.pointerType === 'touch')) { mapDrag = null; return; }   // segundo dedo = pinça
   const item = ev.target.closest('[data-mk],[data-tk]');
-  mapDrag = { inner, item, x0: ev.clientX, y0: ev.clientY, moved: false };
+  const r = inner.getBoundingClientRect();
+  let off = { x: 0, y: 0 };
+  if (item) { const ax = r.left + parseFloat(item.style.left) / 100 * r.width, ay = r.top + parseFloat(item.style.top) / 100 * r.height; off = { x: ev.clientX - ax, y: ev.clientY - ay }; }
+  mapDrag = { inner, item, x0: ev.clientX, y0: ev.clientY, moved: false, off, p0: mapPct(inner, ev) };
   if (item && isAdmin() && mapTool().mode === 'move') { try { item.setPointerCapture(ev.pointerId); } catch { /* ok */ } ev.preventDefault(); }
 });
 document.addEventListener('pointermove', ev => {
@@ -296,7 +301,7 @@ document.addEventListener('pointermove', ev => {
   if (!g || !g.item || !isAdmin() || mapTool().mode !== 'move') return;
   if (!g.moved && Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) < 5) return;
   g.moved = true;
-  const p = mapPct(g.inner, ev);
+  const p = mapPct(g.inner, { clientX: ev.clientX - g.off.x, clientY: ev.clientY - g.off.y });
   g.item.style.left = p.x + '%'; g.item.style.top = p.y + '%';
 });
 document.addEventListener('pointercancel', () => { mapDrag = null; });
@@ -306,7 +311,7 @@ document.addEventListener('pointerup', ev => {
   const a = curAdv(), m = a && mapsOf(a).find(x => x.id === g.inner.dataset.map);
   if (!m) return;
   if (!g.moved && Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) > 8) return;   // rolou a tela
-  const p = mapPct(g.inner, ev);
+  const p = g.item && g.moved ? mapPct(g.inner, { clientX: ev.clientX - g.off.x, clientY: ev.clientY - g.off.y }) : g.p0;
   if (g.item && g.moved) {
     const obj = g.item.dataset.mk ? (m.marks || []).find(k => k.id === g.item.dataset.mk) : (m.toks || []).find(t => t.id === g.item.dataset.tk);
     if (obj) { obj.x = round1(p.x); obj.y = round1(p.y); save(); }
