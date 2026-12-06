@@ -16,9 +16,16 @@ function spellCounts(c, d) {
   return { cantrips: c.cantrips.filter(n => pool.cantrips.some(s => s.n === n)).length, spells: c.spells.filter(n => pool.leveled.some(s => s.n === n)).length, pool };
 }
 const spellBadges = s => `${s.conc ? '<i class="sb"' + tipText('Concentração', 'Só uma magia de concentração por vez; dano pode quebrá-la.') + '>C</i>' : ''}${s.rit ? '<i class="sb"' + tipText('Ritual', 'Pode ser conjurada em 10 minutos a mais, sem gastar espaço de magia.') + '>R</i>' : ''}`;
+// linha curta embaixo do nome: escola e, se houver, dano/cura
+const spellMeta = s => [s.s, s.dmg ? `${s.dmg.replace('MOD', 'mod.')}${s.dt ? ' ' + s.dt : ''}` : (s.save ? 'resist. ' + ABIL_SHORT[s.save] : '')].filter(Boolean).join(' · ');
 function spellBox(s, checked, kind) {
-  return `<label class="spell ${checked ? 'on' : ''}" data-spell="${esc(s.n)}" data-name="${esc((s.n + ' ' + s.en).toLowerCase())}">
-    <input type="checkbox" data-ch="${kind}" data-n="${esc(s.n)}" ${checked ? 'checked' : ''}><span>${esc(s.n)}</span>${spellBadges(s)}${s.src !== 'SRD' && s.src !== 'PHB' ? `<small class="src">${esc(s.src)}</small>` : ''}</label>`;
+  const open = S.ui.spellPeek === s.n, key = esc((s.n + ' ' + s.en).toLowerCase());
+  const box = `<label class="spell ${checked ? 'on' : ''}${open ? ' peek' : ''}" data-name="${key}">
+    <input type="checkbox" data-ch="${kind}" data-n="${esc(s.n)}" ${checked ? 'checked' : ''}><span class="sp-txt"><span>${esc(s.n)}</span><small>${esc(spellMeta(s))}</small></span>${spellBadges(s)}${s.src !== 'SRD' && s.src !== 'PHB' ? `<small class="src">${esc(s.src)}</small>` : ''}
+    <button type="button" class="sp-info" data-act="spellPeek" data-n="${esc(s.n)}" aria-label="Ver descrição">${open ? '✕' : 'i'}</button></label>`;
+  if (!open) return box;
+  return box + `<div class="spell-peek" data-name="${key}">${spellTipHtml(s)}
+    <div class="sp-peek-foot"><button class="${checked ? 'ghost' : 'primary'}" data-act="spellPick" data-kind="${kind}" data-n="${esc(s.n)}">${checked ? 'Remover da ficha' : (s.l === 0 ? 'Escolher este truque' : 'Escolher esta magia')}</button><button class="ghost" data-act="spellPeek" data-n="${esc(s.n)}">Fechar</button></div></div>`;
 }
 
 TABS.magias = { label: 'Magias', icon: 'spells', render(c, d) {
@@ -52,11 +59,11 @@ TABS.magias = { label: 'Magias', icon: 'spells', render(c, d) {
     if (sp.always.length) html += `<div class="card"><h2>${icon('lock')} Sempre preparadas <span class="tag sub">${esc(d.sc.name)}</span></h2>
       <p class="muted small">Não contam no seu limite de magias.</p><div class="chips">${sp.always.map(s => spellChip(s, s.l > 0 ? ` <small>${s.l}º</small>` : '')).join('')}</div></div>`;
 
-    if (sp.cantrips) html += `<div class="card"><h2>${icon('magic')} Truques <span class="counter tag ${nCan === sp.cantrips ? 'ok' : nCan > sp.cantrips ? 'bad' : ''}">${nCan} / ${sp.cantrips}</span></h2>
+    if (sp.cantrips) html += `<div class="card" data-sec="cantrips"><h2>${icon('magic')} Truques <span class="counter tag ${nCan === sp.cantrips ? 'ok' : nCan > sp.cantrips ? 'bad' : ''}">${nCan} / ${sp.cantrips}</span></h2>
       <div class="spell-grid">${pool.cantrips.map(s => spellBox(s, c.cantrips.includes(s.n), 'cantrip')).join('')}</div></div>`;
 
     if (sp.limit) {
-      html += `<div class="card"><h2>${icon('book')} ${sp.limitLabel} <span class="counter tag ${nSp === sp.limit ? 'ok' : nSp > sp.limit ? 'bad' : ''}">${nSp} / ${sp.limit}</span></h2>`;
+      html += `<div class="card" data-sec="spells"><h2>${icon('book')} ${sp.limitLabel} <span class="counter tag ${nSp === sp.limit ? 'ok' : nSp > sp.limit ? 'bad' : ''}">${nSp} / ${sp.limit}</span></h2>`;
       if (sp.expanded.length) html += `<p class="muted small">Inclui a lista expandida de ${esc(d.sc.name)}.</p>`;
       for (let lv = 1; lv <= sp.maxLevel; lv++) {
         const list = pool.leveled.filter(s => s.l === lv);
@@ -266,6 +273,9 @@ function applyHp(c, d, mode, amt) {
   else p.temp = Math.max(p.temp || 0, amt);
 }
 Object.assign(ACT, {
+  // descrição da magia aberta logo abaixo dela (funciona no toque; uma por vez)
+  spellPeek(el, c, ev) { if (ev) ev.preventDefault(); S.ui.spellPeek = S.ui.spellPeek === el.dataset.n ? '' : el.dataset.n; render(); return false; },
+  spellPick(el, c) { const arr = el.dataset.kind === 'cantrip' ? c.cantrips : c.spells; toggleIn(arr, el.dataset.n, !arr.includes(el.dataset.n)); S.ui.spellPeek = ''; },
   hp(el, c) {
     const amt = Math.abs(+$('#hpAmt').value || 0);
     if (!amt) { toast('Digite um valor primeiro.'); return false; }

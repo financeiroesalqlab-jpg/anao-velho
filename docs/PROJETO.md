@@ -24,10 +24,14 @@ Descrições são **resumos escritos de memória** (não o texto dos livros). Ca
 ## Funcionalidades
 
 - Criação guiada: raça/sub-raça, antecedente (ou "Outro"), classe/subclasse, atributos (compra de pontos, arranjo padrão ou manual), perícias, especialização, magias, equipamento.
+  Ficha nova nasce como **rascunho** (`c.draft = true`): aparece a tag "Em criação", uma barra de passos no fim de cada aba de criação (Anterior/Próximo) e o botão **"Criar ficha"** (no topo e no último passo). Se faltar algo, abre a lista de pendências antes de confirmar ("Criar assim mesmo" é permitido). Fichas antigas não têm `draft`.
+- **Pendências:** `pending(c, d)` devolve `{tab, msg, sec}`; `sec` é o `data-sec` do quadro (id, raca, bg, sub, grp0…, attr, asi, skills, cantrips, spells). O botão "⚠ N pendências" abre uma lista clicável; clicar leva à aba, rola até o quadro e pisca o destaque. Quadros com pendência ficam contornados em dourado com o aviso dentro, e as abas mostram um número.
+- **Magias na escolha:** cada magia mostra escola · dano numa linha curta e um botão "i" que abre a descrição completa logo abaixo (com botão "Escolher"), uma por vez — funciona no toque.
 - Descrições ao passar o mouse em quase tudo (raças, classes, magias, talentos, armas, armaduras, recursos, resistências, abas, dados).
 - Ficha "Em Jogo": PV, dano/cura, PV temporários, condições, exaustão, concentração (com teste automático ao tomar dano), espaços de magia, recursos, descansos, inspiração.
 - Rolagem de dados com animação (dados com formato próprio, crítico dourado, falha vermelha, vantagem/desvantagem com Shift/Ctrl), **bandeja de dados** para montar rolagens (ex.: 2d6 + 1d4 + 3) e histórico.
 - **Imagem do personagem** (retrato), reduzida automaticamente, mostrada na lista, no topo da ficha e na aventura.
+- **Imagem da campanha** (`a.image`, clicar no brasão da aventura): aparece no topo da campanha, na lista lateral e na barra do celular. No site, só o mestre troca.
 - Subida de nível com assistente (PV média/rolado, subclasse, aumento de atributo ou talento).
 - Aventuras/campanhas: grupo, teste em grupo, iniciativa com ordem de turnos, monstros/NPCs com ataque, descanso em grupo, anotações.
 - Importar/exportar JSON (personagem ou backup completo).
@@ -99,6 +103,7 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 - **2.1.0** — descrições em quase tudo, nova animação dos dados, seletores em chips, concentração, bestiário, descanso em grupo, regras rápidas.
 - **2.2.0** — bandeja de dados, retrato do personagem, modo site "Anão Velho" (login, campanhas, permissões).
 - **2.3.0** — site otimizado para celular e tablet (barra superior, gavetas, abas roláveis, grupo em cartões).
+- **2.4.0** — imagem da campanha, descrição das magias na escolha (botão "i"), pendências clicáveis que levam ao quadro, quadros destacados, rascunho com passos e botão "Criar ficha".
 
 ## Pendências / ideias
 
@@ -106,10 +111,12 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 - 11 recursos de classe sem descrição própria (aparece texto genérico): "Canalizar Divindade" sem subclasse, "Resistência Reflexiva", "Deslocamento (Batedor)", "Campo Defensivo (Guardião)", "Truques/Magias Conhecidas" da Alma Profana etc.
 - Conferir descrições dos livros menos comuns e os valores dos monstros (escritos de memória).
 - Site: edição simultânea da mesma ficha por duas pessoas — vale a última gravação.
+- E-mails do Supabase grátis: **2 por hora** (limite travado). Para mais, configurar SMTP próprio (ex.: Resend ou Brevo, ambos têm plano grátis) em *Authentication → Emails → SMTP Settings*, ou desligar "Confirm email".
+- Ideia: botões com IA (dicas do personagem, "o que muda no próximo nível") via Supabase Edge Function chamando a API da Anthropic, com a chave guardada como segredo do Supabase (nunca no site).
 
 ## Estado atual
 
-Atualizado em 06/12/2026 (versão 2.3.0 — responsivo testado em 375×812, 768×1024, 1024×768 e 1400×900, sem elementos vazando da tela em nenhuma aba).
+Atualizado em 06/12/2026 (versão 2.4.0 — imagem da campanha, descrição das magias, pendências clicáveis e "Criar ficha" testados no desktop 1400×900 e no celular 375×812; site publicado).
 
 - **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (público desde 06/12/2026, autorizado pelo usuário; branch `main`).
 - **Site no ar:** https://financeiroesalqlab-jpg.github.io/anao-velho/ (GitHub Pages, publica sozinho a cada push na `main`, leva ~1 min).

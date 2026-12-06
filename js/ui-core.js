@@ -22,7 +22,7 @@ function loadState() {
   }
   S = { chars: (raw.chars || []).map(migrateChar), advs: raw.advs || [],
     ui: Object.assign({ view: 'char', char: null, adv: null, tab: 'origem', dockTab: 'ficha', rollMode: 'normal' }, raw.ui) };
-  if (!S.chars.length) S.chars.push(blankChar());
+  if (!S.chars.length) S.chars.push(newDraft());
   if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = S.chars[0].id;
   if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
 }
@@ -50,6 +50,7 @@ const RACE_ICON = [['meio_elfo', 'r_meio_elfo'], ['meio_orc', 'r_meio_orc'], ['a
   ['locathah', 'r_locathah'], ['humano', 'r_humano']];
 const raceIcon = id => (RACE_ICON.find(([p]) => id.includes(p)) || [0, 'r_humano'])[1];
 // retrato do personagem (imagem enviada) ou, sem imagem, o ícone da classe
+const advPic = a => (a.image ? `<img class="portrait" src="${esc(a.image)}" alt="">` : icon(a.icon || 'castle'));
 const portrait = (c, k) => (c.portrait ? `<img class="portrait" src="${esc(c.portrait)}" alt="">` : icon(k.icon || k.id));
 const srcTag = src => (src && src !== 'SRD' && src !== 'PHB' ? `<span class="src"${tip(esc(SOURCES[src] || src))}>${esc(src)}</span>` : '');
 
@@ -256,22 +257,24 @@ const d20 = n => '1d20' + (n > 0 ? '+' + n : n < 0 ? n : '');
 // ---------------------------------------------------------------- pendências do personagem
 function pending(c, d) {
   const out = [];
-  const add = (tab, msg) => out.push({ tab, msg });
-  if (!c.bg) add('origem', 'Escolha um antecedente');
-  raceBonusSlots(c, d.rp).forEach((s, i) => { if (!s.fixed && !c.flexPicks[i]) add('origem', `Escolha onde aplicar o bônus racial de +${s.amount}`); });
-  if (d.rp.feat && !c.raceFeat) add('origem', 'Escolha o talento da raça');
-  if (c.method === 'pointbuy') { let sp = 0; for (const [a] of ABILS) sp += POINT_COST[c.base[a]] ?? 0; if (sp < 27) add('atributos', `Sobram ${27 - sp} pontos de atributo`); }
-  if (d.L >= d.k.subclassLevel && !d.sc && subclassList(d.k).length) add('classe', `Escolha ${d.k.subclassType}`);
-  d.groups.forEach(g => { if (g.picked.length < g.count) add('classe', `${g.name}: falta escolher ${g.count - g.picked.length}`); });
-  d.skillGroups.forEach(g => { if (g.picked.length < g.n) add('pericias', `Perícias (${g.label}): falta escolher ${g.n - g.picked.length}`); });
+  // sec = quadro (data-sec) onde o jogador resolve a pendência
+  const add = (tab, msg, sec) => out.push({ tab, msg, sec });
+  if (!String(c.name || '').trim()) add('origem', 'Dê um nome ao personagem', 'id');
+  raceBonusSlots(c, d.rp).forEach((s, i) => { if (!s.fixed && !c.flexPicks[i]) add('origem', `Escolha onde aplicar o bônus racial de +${s.amount}`, 'raca'); });
+  if (d.rp.feat && !c.raceFeat) add('origem', 'Escolha o talento da raça', 'raca');
+  if (!c.bg) add('origem', 'Escolha um antecedente', 'bg');
+  if (d.L >= d.k.subclassLevel && !d.sc && subclassList(d.k).length) add('classe', `Escolha ${d.k.subclassType}`, 'sub');
+  d.groups.forEach((g, gi) => { if (g.picked.length < g.count) add('classe', `${g.name}: falta escolher ${g.count - g.picked.length}`, 'grp' + gi); });
+  if (c.method === 'pointbuy') { let sp = 0; for (const [a] of ABILS) sp += POINT_COST[c.base[a]] ?? 0; if (sp < 27) add('atributos', `Ainda sobram ${27 - sp} pontos de atributo para distribuir`, 'attr'); }
+  for (const lv of asiLevels(d.k)) if (lv <= d.L && !c.asi[lv]) add('atributos', `Aumento de atributo do ${ordinal(lv)} nível não escolhido`, 'asi');
+  d.skillGroups.forEach(g => { if (g.picked.length < g.n) add('pericias', `Perícias (${g.label}): falta escolher ${g.n - g.picked.length}`, 'skills'); });
   const nExp = d.skills.filter(s => s.exp && !d.expFixed.includes(s.id)).length;
-  if (d.expLimit > nExp) add('pericias', `Especialização: falta escolher ${d.expLimit - nExp}`);
+  if (d.expLimit > nExp) add('pericias', `Especialização: falta escolher ${d.expLimit - nExp}`, 'skills');
   if (d.spell) {
     const st = spellCounts(c, d);
-    if (st.cantrips < d.spell.cantrips) add('magias', `Truques: falta escolher ${d.spell.cantrips - st.cantrips}`);
-    if (st.spells < d.spell.limit) add('magias', `${d.spell.limitLabel}: falta escolher ${d.spell.limit - st.spells}`);
+    if (st.cantrips < d.spell.cantrips) add('magias', `Truques: falta escolher ${d.spell.cantrips - st.cantrips}`, 'cantrips');
+    if (st.spells < d.spell.limit) add('magias', `${d.spell.limitLabel}: falta escolher ${d.spell.limit - st.spells}`, 'spells');
   }
-  for (const lv of asiLevels(d.k)) if (lv <= d.L && !c.asi[lv]) add('atributos', `Aumento de atributo do ${ordinal(lv)} nível não escolhido`);
   return out;
 }
 
@@ -290,7 +293,7 @@ function renderSide() {
       <button class="ghost wide" data-act="newChar">+ Novo personagem</button>
       <h3>${icon('map')} ${CLOUD ? 'Campanhas' : 'Aventuras'}</h3>
       <ul class="side-list">${S.advs.map(a => `<li data-act="selAdv" data-id="${a.id}" class="${S.ui.view === 'adv' && S.ui.adv === a.id ? 'active' : ''}" style="--cls:#b3283a">
-        <span class="badge">${icon(a.icon || 'castle')}</span><span class="li-txt"><b>${esc(a.name)}</b><small>${a.members.length} personagem(ns)</small></span></li>`).join('')}</ul>
+        <span class="badge${a.image ? ' has-img' : ''}">${advPic(a)}</span><span class="li-txt"><b>${esc(a.name)}</b><small>${a.members.length} personagem(ns)</small></span></li>`).join('')}</ul>
       ${!CLOUD ? '<button class="ghost wide" data-act="newAdv">+ Nova aventura</button>' : isAdmin() ? '<button class="ghost wide" data-act="newAdv">+ Nova campanha</button>' : '<button class="ghost wide" data-act="joinCamp">+ Entrar numa campanha</button>'}
     </div>
     ${cloudFoot()}
@@ -311,7 +314,7 @@ function charHeader(c, d) {
   return `<header class="hero" style="--cls:${k.color || '#d9a441'}">
     <div class="crest${c.portrait ? ' has-img' : ''}" data-act="portraitMenu"${tipText(c.portrait ? 'Retrato' : 'Adicionar retrato', c.portrait ? 'Clique para ver maior, trocar ou remover a imagem.' : 'Clique para enviar uma imagem do personagem (JPG, PNG ou WebP). Ela é reduzida automaticamente.')}>${portrait(c, k)}<span class="crest-lvl">${d.L}</span></div>
     <div class="hero-main"><h1>${esc(c.name || 'Sem nome')}</h1><p>${sub}</p>
-      ${pend.length ? `<button class="pend" data-act="goTab" data-tab="${pend[0].tab}"${tip(tipBox('Pendências', '', pend.map(x => '• ' + esc(x.msg)).join('<br>')))}>⚠ ${pend.length} pendência${pend.length > 1 ? 's' : ''}</button>` : '<span class="pend ok">✓ Personagem completo</span>'}
+      ${c.draft ? '<span class="tag draft-tag">Em criação</span> ' : ''}${pend.length ? `<button class="pend${S.ui.pendOpen ? ' open' : ''}" data-act="pendToggle"${tipText('Pendências', 'Clique para ver a lista. Clique num item para ir direto ao quadro onde ele se resolve.')}>⚠ ${pend.length} pendência${pend.length > 1 ? 's' : ''} ${S.ui.pendOpen ? '▴' : '▾'}</button>` : '<span class="pend ok">✓ Tudo escolhido</span>'}
     </div>
     <div class="pills">
       <div class="pill hp"${tipText('Pontos de Vida', 'Atual / máximo. Controle dano e cura na aba Em Jogo.')}>${icon('hp')}<b>${p.hp}<small>/${d.hp}</small></b><i style="width:${hpPct}%"></i></div>
@@ -322,22 +325,63 @@ function charHeader(c, d) {
     </div>
     <div class="hero-actions">
       ${cloudHeroExtra(c)}
-      <button class="primary" data-act="levelup" ${c.level >= 20 ? 'disabled' : ''}>${icon('up')} ${c.level >= 20 ? 'Nível máximo' : 'Subir de nível'}</button>
+      ${c.draft ? `<button class="primary" data-act="createChar"${tipText('Criar ficha', pend.length ? 'Ainda há pendências; você verá a lista antes de confirmar.' : 'Tudo escolhido. Confirma a criação do personagem.')}>✓ Criar ficha</button>`
+        : `<button class="primary" data-act="levelup" ${c.level >= 20 ? 'disabled' : ''}>${icon('up')} ${c.level >= 20 ? 'Nível máximo' : 'Subir de nível'}</button>`}
     </div>
   </header>`;
+}
+
+const pendItem = p => `<button class="pend-item" data-act="goPend" data-tab="${p.tab}" data-sec="${p.sec || ''}"><small>${esc(TABS[p.tab].label)}</small><span>${esc(p.msg)}</span><b>Ir →</b></button>`;
+function pendPanel(pend) {
+  if (!S.ui.pendOpen || !pend.length) return '';
+  return `<div class="pend-panel"><div class="pend-head"><b>O que falta escolher</b><small>Clique num item para ir até o quadro.</small></div>${pend.map(pendItem).join('')}</div>`;
+}
+// passos da criação de uma ficha nova (rascunho)
+function draftSteps(d) {
+  return ['origem', 'classe', 'atributos', 'pericias', d.spell || d.racialSpells.length || d.subSpells.length || d.rp.cantripChoice ? 'magias' : '', 'equip'].filter(Boolean);
+}
+function draftBar(c, d, pend) {
+  const steps = draftSteps(d), i = steps.indexOf(S.ui.tab);
+  if (!c.draft || i < 0) return '';
+  const count = t => pend.filter(p => p.tab === t).length;
+  const prev = steps[i - 1], next = steps[i + 1];
+  return `<div class="card draft-bar">
+    <div class="draft-steps">${steps.map((t, j) => `<button class="chip${t === S.ui.tab ? ' on' : ''}${count(t) ? ' need' : ' done'}" data-act="goTab" data-tab="${t}">${j + 1}. ${esc(TABS[t].label)} ${count(t) ? `<em>${count(t)}</em>` : '✓'}</button>`).join('')}</div>
+    ${pend.length ? `<p class="muted small">Faltam ${pend.length} escolha(s) no total.${count(S.ui.tab) ? ' Os quadros marcados nesta aba precisam de atenção.' : ''}</p>` : '<p class="ok-txt">Tudo escolhido! Confira e clique em <b>Criar ficha</b>.</p>'}
+    <div class="draft-nav">${prev ? `<button class="ghost" data-act="goTab" data-tab="${prev}">← ${esc(TABS[prev].label)}</button>` : '<span></span>'}
+      ${next ? `<button class="${count(S.ui.tab) ? 'ghost' : 'primary'}" data-act="goTab" data-tab="${next}">Próximo: ${esc(TABS[next].label)} →</button>` : ''}
+      ${!next || !pend.length ? `<button class="primary create" data-act="createChar">✓ Criar ficha</button>` : ''}</div>
+  </div>`;
+}
+// destaca os quadros da aba atual que têm pendência
+function markNeeds(pend) {
+  const by = {};
+  pend.filter(p => p.tab === S.ui.tab && p.sec).forEach(p => { (by[p.sec] = by[p.sec] || []).push(p.msg); });
+  for (const [sec, msgs] of Object.entries(by)) {
+    const card = $(`#content [data-sec="${sec}"]`);
+    if (!card) continue;
+    card.classList.add('needs');
+    const h = card.querySelector('h2');
+    const note = document.createElement('div');
+    note.className = 'need-note';
+    note.innerHTML = msgs.map(m => '⚠ ' + esc(m)).join('<br>');
+    if (h) h.after(note); else card.prepend(note);
+  }
 }
 
 function renderChar() {
   const c = cur(), d = calc(c);
   playState(c, d);
+  const pend = pending(c, d), pc = t => pend.filter(p => p.tab === t).length;
   const key = c.id + '|' + S.ui.tab;
   const scroller = () => (narrow() ? $('#main') : $('#content'));
   const old = scroller();
   const scroll = old && lastView === key ? old.scrollTop : 0;
   lastView = key;
-  $('#main').innerHTML = charHeader(c, d) +
-    `<nav class="tabs">${Object.entries(TABS).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, TAB_DESC[id] || '')}>${icon(t.icon)}<span>${t.label}</span></button>`).join('')}</nav>
-     <section id="content" class="tab-${S.ui.tab}">${TABS[S.ui.tab].render(c, d)}</section>`;
+  $('#main').innerHTML = charHeader(c, d) + pendPanel(pend) +
+    `<nav class="tabs">${Object.entries(TABS).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, (TAB_DESC[id] || '') + (pc(id) ? ` — ${pc(id)} pendência(s) aqui.` : ''))}>${icon(t.icon)}<span>${t.label}</span>${pc(id) ? `<em class="tab-dot">${pc(id)}</em>` : ''}</button>`).join('')}</nav>
+     <section id="content" class="tab-${S.ui.tab}">${TABS[S.ui.tab].render(c, d)}${draftBar(c, d, pend)}</section>`;
+  markNeeds(pend);
   scroller().scrollTop = scroll;
   // aba ativa sempre visível na barra de abas (celular)
   const tabs = $('#main .tabs'), act = tabs && $('.active', tabs);
@@ -417,7 +461,7 @@ function renderTopbar() {
   const sub = adv ? (CLOUD ? 'Campanha' : 'Aventura') : `${raceProps(c).name} · ${getClass(c).name} ${c.level}`;
   const k = c ? getClass(c) : null;
   el.innerHTML = `<button class="tb-btn tb-menu" data-act="drawer" data-d="side" aria-label="Personagens e campanhas">${icon('person')}<span>Fichas</span></button>
-    <div class="tb-title" data-act="drawer" data-d="side">${c ? `<span class="badge${c.portrait ? ' has-img' : ''}" style="--cls:${k.color || '#d9a441'}">${portrait(c, k)}</span>` : `<span class="badge" style="--cls:#b3283a">${icon(adv.icon || 'castle')}</span>`}
+    <div class="tb-title" data-act="drawer" data-d="side">${c ? `<span class="badge${c.portrait ? ' has-img' : ''}" style="--cls:${k.color || '#d9a441'}">${portrait(c, k)}</span>` : `<span class="badge${adv.image ? ' has-img' : ''}" style="--cls:#b3283a">${advPic(adv)}</span>`}
       <span class="li-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span></div>
     <button class="tb-btn tb-dice" data-act="drawer" data-d="dock" aria-label="Dados e ficha rápida">${icon('d20')}<span>Dados</span></button>`;
 }

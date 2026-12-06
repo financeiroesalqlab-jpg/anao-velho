@@ -18,16 +18,45 @@ Object.assign(ACT, {
     return false;
   },
   selChar(el) { S.ui.view = 'char'; S.ui.char = el.dataset.id; },
-  newChar() { const c = blankChar(); S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem'; },
+  newChar() { const c = newDraft(); S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem'; },
   dupChar(el, c) { const n = migrateChar(JSON.parse(JSON.stringify(c))); n.id = uid(); n.name = c.name + ' (cópia)'; S.chars.push(n); S.ui.char = n.id; },
   delChar(el, c) {
     if (!confirm(`Excluir ${c.name}? Isto não pode ser desfeito.`)) return false;
     S.chars = S.chars.filter(x => x !== c);
     S.advs.forEach(a => { a.members = a.members.filter(id => id !== c.id); });
-    if (!S.chars.length) S.chars.push(blankChar());
+    if (!S.chars.length) S.chars.push(newDraft());
     S.ui.char = S.chars[0].id;
   },
   goTab(el) { S.ui.view = 'char'; S.ui.tab = el.dataset.tab; },
+  pendToggle() { S.ui.pendOpen = !S.ui.pendOpen; render(); return false; },
+  // vai para a aba da pendência, rola até o quadro e pisca o destaque
+  goPend(el) {
+    const sec = el.dataset.sec;
+    if (!$('#modal').hidden) closeModal();
+    S.ui.view = 'char'; S.ui.tab = el.dataset.tab; S.ui.pendOpen = false;
+    render();
+    const card = sec && $(`#content [data-sec="${sec}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    }
+    return false;
+  },
+  createChar(el, c) {
+    const pend = pending(c, calc(c));
+    if (pend.length && !el.dataset.force) {
+      openModal(`<h2>${icon('scroll')} Criar ${esc(c.name || 'personagem')}?</h2>
+        <p>Ainda falta${pend.length > 1 ? 'm' : ''} <b>${pend.length}</b> escolha${pend.length > 1 ? 's' : ''}. Clique num item para resolver agora:</p>
+        <div class="pend-panel in-modal">${pend.map(pendItem).join('')}</div>
+        <p class="muted small">Você pode criar assim mesmo e completar depois: as pendências continuam aparecendo no topo da ficha.</p>
+        <div class="foot"><button class="ghost" data-act="closeModal">Continuar editando</button><button class="primary" data-act="createChar" data-force="1">Criar assim mesmo</button></div>`);
+      return false;
+    }
+    if (!$('#modal').hidden) closeModal();
+    delete c.draft;
+    S.ui.tab = 'jogo'; S.ui.pendOpen = false;
+    toast(`Ficha de ${c.name || 'personagem'} criada! Boa aventura.`);
+  },
   dockTab(el) { S.ui.dockTab = el.dataset.t; save(); renderDock(); return false; },
   rollMode(el) { S.ui.rollMode = el.dataset.mode; save(); renderDock(); return false; },
   exportChar(el, c) { download(c.name || 'personagem', c); return false; },
@@ -46,13 +75,14 @@ Object.assign(ACT, {
   },
   // retrato do personagem
   portraitMenu(el, c) {
+    imgTarget = 'char';
     if (!c.portrait) { $('#portraitFile').click(); return false; }
     openModal(`<h2>${icon('person')} ${esc(c.name)}</h2>
       <div class="portrait-big"><img src="${esc(c.portrait)}" alt=""></div>
       <div class="foot"><button class="ghost danger" data-act="portraitDel">Remover imagem</button><button data-act="portraitPick">Trocar imagem</button><button class="primary" data-act="closeModal">Fechar</button></div>`);
     return false;
   },
-  portraitPick() { $('#portraitFile').click(); return false; },
+  portraitPick() { imgTarget = 'char'; $('#portraitFile').click(); return false; },
   portraitDel(el, c) { if (!confirm('Remover a imagem deste personagem?')) return false; c.portrait = ''; closeModal(); },
   rules() {
     openModal(`<h2>${icon('book')} Regras rápidas</h2>
@@ -139,7 +169,7 @@ document.addEventListener('input', ev => {
     $$('.chip', el.parentElement.querySelector('.feat-pick')).forEach(x => { x.hidden = !!q && !x.dataset.name.includes(q); });
   } else if (ds.filter === 'spell') {
     const q = el.value.trim().toLowerCase();
-    $$('#content .spell').forEach(x => { x.hidden = !!q && !x.dataset.name.includes(q); });
+    $$('#content .spell, #content .spell-peek').forEach(x => { x.hidden = !!q && !x.dataset.name.includes(q); });
   }
 });
 
@@ -175,17 +205,18 @@ function shrinkImage(file, size = 360) {
     img.src = url;
   });
 }
+let imgTarget = 'char';   // 'char' = retrato do personagem, 'adv' = imagem da campanha
 $('#portraitFile').addEventListener('change', async ev => {
   const f = ev.target.files[0];
   ev.target.value = '';
   if (!f) return;
   if (!/^image\//.test(f.type)) { alert('Escolha um arquivo de imagem (JPG, PNG ou WebP).'); return; }
   try {
-    const c = cur();
-    c.portrait = await shrinkImage(f);
+    const img = await shrinkImage(f);
+    if (imgTarget === 'adv' && S.ui.view === 'adv') curAdv().image = img; else cur().portrait = img;
     if (!$('#modal').hidden) closeModal();
     save(); render();
-    toast('Imagem do personagem atualizada.');
+    toast(imgTarget === 'adv' ? 'Imagem da campanha atualizada.' : 'Imagem do personagem atualizada.');
   } catch { alert('Não foi possível ler esta imagem.'); }
 });
 // botão direito num dado tira um da bandeja

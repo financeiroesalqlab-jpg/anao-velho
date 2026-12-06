@@ -58,7 +58,7 @@ function renderAdventure() {
   lastView = 'adv|' + a.id;
   $('#main').innerHTML = `
   <header class="hero adv" style="--cls:#b3283a">
-    <div class="crest">${icon(a.icon || 'castle')}</div>
+    <div class="crest${a.image ? ' has-img' : ''}${isAdmin() ? '' : ' ro'}" ${isAdmin() ? 'data-act="advImgMenu"' : ''}${isAdmin() ? tipText(a.image ? 'Imagem da campanha' : 'Adicionar imagem', a.image ? 'Clique para ver maior, trocar ou remover a imagem.' : 'Clique para enviar uma imagem da campanha (JPG, PNG ou WebP). Ela é reduzida automaticamente.') : ''}>${advPic(a)}</div>
     <div class="hero-main"><input class="title-input" data-atext="name" value="${esc(a.name)}" placeholder="Nome da aventura">
       <p>${members.length} personagem(ns) · ${a.npcs.length} monstro(s)/NPC(s)${cb.active ? ` · combate na rodada ${cb.round}` : ''}</p>
       ${cloudAdvInfo(a)}
@@ -123,6 +123,17 @@ Object.assign(ACT, {
   newAdv() { const a = blankAdv(); S.advs.push(a); S.ui.view = 'adv'; S.ui.adv = a.id; },
   delAdv() { const a = curAdv(); if (!a || !confirm(`Excluir a aventura "${a.name}"? As fichas dos personagens não são apagadas.`)) return false; S.advs = S.advs.filter(x => x !== a); S.ui.view = 'char'; },
   advIcon(el) { curAdv().icon = el.dataset.n; },
+  advImgMenu() {
+    const a = curAdv();
+    imgTarget = 'adv';
+    if (!a.image) { $('#portraitFile').click(); return false; }
+    openModal(`<h2>${icon(a.icon || 'castle')} ${esc(a.name)}</h2>
+      <div class="portrait-big"><img src="${esc(a.image)}" alt=""></div>
+      <div class="foot"><button class="ghost danger" data-act="advImgDel">Remover imagem</button><button data-act="advImgPick">Trocar imagem</button><button class="primary" data-act="closeModal">Fechar</button></div>`);
+    return false;
+  },
+  advImgPick() { imgTarget = 'adv'; $('#portraitFile').click(); return false; },
+  advImgDel() { if (!confirm('Remover a imagem desta campanha?')) return false; curAdv().image = ''; closeModal(); },
   advRemove(el) { const a = curAdv(); a.members = a.members.filter(id => id !== el.dataset.id); a.combat.order = a.combat.order.filter(o => !(o.kind === 'c' && o.id === el.dataset.id)); },
   advGroupRoll() {
     const a = curAdv(), test = S.ui.advTest || 'sk:percepcao';

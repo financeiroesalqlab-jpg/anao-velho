@@ -39,6 +39,8 @@ function blankChar() {
 }
 
 // converte personagens da versão 1 e completa campos novos
+// personagem novo, ainda em criação (mostra os passos e o botão "Criar ficha")
+const newDraft = () => Object.assign(blankChar(), { draft: true });
 function migrateChar(c) {
   const b = blankChar();
   if (!c.v) {

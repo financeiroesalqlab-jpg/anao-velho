@@ -105,7 +105,7 @@ TABS.origem = { label: 'Origem', icon: 'scroll', render(c, d) {
   const dragon = DRAGONS.find(x => x.id === c.dragon) || DRAGONS[0];
 
   return `
-  <div class="card">
+  <div class="card" data-sec="id">
     <h2>${icon('notes')} Identidade</h2>
     <div class="id-wrap">
     <div class="id-portrait${c.portrait ? ' has-img' : ''}" data-act="portraitMenu" style="--cls:${d.k.color || '#d9a441'}"${tipText('Retrato', 'Clique para enviar ou trocar a imagem do personagem. Ela aparece na lista, no topo da ficha, na ficha para imprimir e na aventura.')}>
@@ -122,7 +122,7 @@ TABS.origem = { label: 'Origem', icon: 'scroll', render(c, d) {
     <p class="btn-row"><button class="ghost" data-act="exportChar">Exportar personagem</button><button class="ghost" data-act="dupChar">Duplicar</button><button class="ghost danger" data-act="delChar">Excluir</button></p>
   </div>
 
-  <div class="card">
+  <div class="card" data-sec="raca">
     <h2>${icon('dna')} Raça</h2>
     ${groups.map(g => { const list = RACES.filter(x => x.group === g); return list.length ? `<h4>${esc(g)}</h4><div class="grid-pick">${list.map(raceBtn).join('')}</div>` : ''; }).join('')}
     <div class="detail">
@@ -145,7 +145,7 @@ TABS.origem = { label: 'Origem', icon: 'scroll', render(c, d) {
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-sec="bg">
     <h2>${icon('bg')} Antecedente</h2>
     <p class="muted small">O antecedente diz quem você era antes de se aventurar e dá duas perícias. Passe o mouse para ver os detalhes.</p>
     <div class="grid-pick small-pick">
@@ -225,14 +225,14 @@ TABS.classe = { label: 'Classe', icon: 'sword', render(c, d) {
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-sec="sub">
     <h2>${icon('crown')} ${esc(k.subclassType)}</h2>
     ${d.L < k.subclassLevel ? `<p class="muted">Você escolhe no <b>${ordinal(k.subclassLevel)} nível</b>. Passe o mouse para conhecer as opções:</p>` : !d.sc ? '<p class="warn">Escolha uma opção:</p>' : ''}
     <div class="grid-pick sub-pick">${subs.map(s => `<button class="pick ${c.subclass === s.id && d.sc ? 'active' : ''}" ${d.L < k.subclassLevel ? 'disabled' : ''} data-act="subclass" data-id="${s.id}"${tip(subclassTip(s))}>
       <span><b>${esc(s.name)}</b><small>${esc(s.desc)}</small></span>${srcTag(s.src)}</button>`).join('') || '<p class="muted">Nenhuma opção cadastrada.</p>'}</div>
   </div>
 
-  ${d.groups.map(g => `<div class="card">
+  ${d.groups.map((g, gi) => `<div class="card" data-sec="grp${gi}">
     <h2>${icon('star')} ${esc(g.name)} <span class="counter tag ${g.picked.length === g.count ? 'ok' : g.picked.length > g.count ? 'bad' : ''}">${g.picked.length} / ${g.count}</span></h2>
     ${g.sub ? `<p class="muted small">Opção de ${esc(g.sub)}.</p>` : ''}
     <div class="chips">${g.options.map(o => { const locked = o.minLvl && o.minLvl > d.L; return `<button class="chip ${g.picked.includes(o.n) ? 'on' : ''} ${locked ? 'locked' : ''}" data-act="choicePick" data-g="${esc(g.id)}" data-n="${esc(o.n)}" ${locked ? 'disabled' : ''}${tip(tipBox(esc(o.n), [o.minLvl ? `Requer ${o.minLvl}º nível` : '', o.req ? 'Requisito: ' + esc(o.req) : '', o.src && SOURCES[o.src] ? esc(SOURCES[o.src]) : ''].filter(Boolean).join(' · '), esc(o.d)))}>${esc(o.n)}${locked ? ` <small>${o.minLvl}º</small>` : ''}</button>`; }).join('')}</div>
@@ -246,7 +246,7 @@ TABS.atributos = { label: 'Atributos', icon: 'for', render(c, d) {
   if (c.method === 'pointbuy') for (const [a] of ABILS) spent += POINT_COST[c.base[a]] ?? 99;
   const asiRows = asiLevels(d.k).filter(lv => lv <= d.L);
   return `
-  <div class="card">
+  <div class="card" data-sec="attr">
     <h2>${icon('for')} Valores de habilidade</h2>
     <div class="row" style="align-items:flex-end">
       <div style="max-width:300px"><label>Método</label><select data-ch="method">
@@ -273,7 +273,7 @@ TABS.atributos = { label: 'Atributos', icon: 'for', render(c, d) {
     ${c.method === 'array' && new Set(Object.values(c.base)).size < 6 ? '<p class="warn">Cada valor do arranjo padrão deve ser usado uma única vez.</p>' : ''}
     <p class="muted small">O atributo principal de ${esc(d.k.name)} é <b>${esc(d.k.primary)}</b>. Os bônus raciais são escolhidos na aba Origem.</p>
   </div>
-  ${asiRows.length ? `<div class="card"><h2>${icon('up')} Aumentos por nível</h2>
+  ${asiRows.length ? `<div class="card" data-sec="asi"><h2>${icon('up')} Aumentos por nível</h2>
     <table><tr><th>Nível</th><th>Escolha</th><th></th></tr>${asiRows.map(lv => `<tr><td>${ordinal(lv)}</td><td>${esc(asiText(c.asi[lv])) || '<span class="warn">não escolhido</span>'}</td>
       <td class="r"><button class="mini" data-act="editAsi" data-lv="${lv}">Alterar</button></td></tr>`).join('')}</table></div>` : ''}
   ${d.feats.length ? `<div class="card"><h2>${icon('feat')} Talentos</h2>${d.feats.map(f => `<div class="trait"><b>${esc(f.name)}</b> <span class="tag">${esc(f.from)}</span>${f.feat ? srcTag(f.feat.src) : ''}<p>${esc(f.feat ? f.feat.desc : 'Talento personalizado.')}</p></div>`).join('')}</div>` : ''}`;
@@ -285,7 +285,7 @@ TABS.pericias = { label: 'Perícias', icon: 'skills', render(c, d) {
   const fixed = d.skills.filter(s => s.fixed);
   const nExp = d.skills.filter(s => s.exp && !d.expFixed.includes(s.id)).length;
   return `
-  <div class="card">
+  <div class="card" data-sec="skills">
     <h2>${icon('skills')} Proficiências em perícias</h2>
     ${fixed.length ? `<p><b>Garantidas:</b> ${fixed.map(s => `<span class="chip on"${tipText(s.name, s.desc, 'Vem de: ' + s.fixed)}>${s.name} <small>${esc(s.fixed)}</small></span>`).join(' ')}</p>` : ''}
     ${d.skillGroups.filter(g => g.key !== 'bgSkills' || true).map(g => `<h4>${esc(g.label)} — escolha ${g.n} <span class="tag ${g.picked.length === g.n ? 'ok' : ''}">${g.picked.length}/${g.n}</span></h4>${skillChips(g, d)}`).join('')}
