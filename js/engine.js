@@ -426,8 +426,10 @@ function quickRolls(c, d) {
 // ---------------------------------------------------------------- estado em jogo
 function playState(c, d) {
   const p = c.play;
-  if (p.hp === null || p.hp === undefined) p.hp = d.hp;
+  if (p.hp === null || p.hp === undefined || c.draft) p.hp = d.hp; // em criação: sempre vida cheia
+  else if (typeof p.max === 'number' && d.hp > p.max) p.hp += d.hp - p.max; // máximo subiu (nível, CON): ganha a diferença
   if (p.hp > d.hp) p.hp = d.hp;
+  p.max = d.hp;
   return p;
 }
 function longRest(c, d) {
