@@ -173,7 +173,7 @@ async function cloudLoad() {
   let ui = {};
   try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch { ui = {}; }
   S = { chars, advs, ui: Object.assign({ view: 'char', char: null, adv: null, tab: 'origem', dockTab: 'ficha', rollMode: 'normal' }, ui) };
-  if (!S.chars.some(ownChar)) { const c = newDraft(); c.player = Cloud.profile.name || ''; S.chars.push(c); }
+  if (!S.chars.length || (!isAdmin() && !S.chars.some(ownChar))) { const c = newDraft(); c.player = Cloud.profile.name || ''; S.chars.push(c); }
   if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = (S.chars.find(ownChar) || S.chars[0]).id;
   if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
   if (S.ui.view === 'adv' && !S.advs.some(a => a.id === S.ui.adv)) S.ui.view = 'char';
@@ -337,7 +337,7 @@ function onRemoteCamp(p) {
 
 // ---------------------------------------------------------------- permissões na interface
 const READ_OK = new Set(['selChar', 'selAdv', 'goTab', 'dockTab', 'rollMode', 'trayAdd', 'trayDel', 'trayMod', 'trayClear', 'trayRoll', 'closeRoll', 'rules', 'about',
-  'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle']);
+  'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle', 'partToggle']);
 function cloudBlocks(act, el) {
   if (!CLOUD || isAdmin() || READ_OK.has(act)) return false;
   if (S.ui.view === 'adv' || /^adv|Adv$/.test(act)) {

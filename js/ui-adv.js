@@ -4,7 +4,7 @@
 const ADV_ICONS = ['castle', 'strahd', 'bat', 'wolf', 'raven', 'coffin', 'skull', 'map', 'crown', 'tomb', 'reaper', 'pentacle'];
 let groupResult = null;
 
-function blankAdv() { return { id: uid(), name: 'Nova aventura', icon: 'castle', notes: '', members: [], npcs: [], combat: { active: false, round: 1, turn: 0, order: [] } }; }
+function blankAdv() { return { id: uid(), name: 'Nova aventura', icon: 'castle', notes: '', members: [], npcs: [], parts: [], combat: { active: false, round: 1, turn: 0, order: [] } }; }
 
 const ADV_TESTS = () => [['init', 'Iniciativa'], ...SKILLS.map(s => ['sk:' + s[0], s[1]]), ...ABILS.map(a => ['sv:' + a[0], 'Resistência de ' + a[1]]), ...ABILS.map(a => ['ab:' + a[0], 'Teste de ' + a[1]])];
 function memberTest(d, test) {
@@ -16,13 +16,48 @@ function memberTest(d, test) {
 }
 const advMembers = a => a.members.map(id => S.chars.find(c => c.id === id)).filter(Boolean);
 
+// divisões da campanha (capítulos ou locais) com as fichas que aparecem em cada uma
+function partsCard(a) {
+  const adm = isAdmin(), parts = a.parts || [];
+  if (!adm && !parts.length) return '';
+  const open = id => (S.ui.partOpen || {})[id] !== false;
+  const chip = (p, c) => {
+    const k = getClass(c);
+    return `<span class="part-chip${c.npc ? ' npc' : ''}" style="--cls:${k.color || '#d9a441'}"><span class="pc-open" data-act="selChar" data-id="${c.id}"${tipText(c.name || 'Sem nome', 'Clique para abrir a ficha.')}><span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${c.npc ? 'NPC · ' : ''}${esc(k.name)} ${c.level}</small></span></span>${adm ? `<button class="mini danger" data-act="advPartDel" data-pid="${p.id}" data-id="${c.id}" aria-label="Tirar desta divisão">✕</button>` : ''}</span>`;
+  };
+  const addSel = p => {
+    const free = S.chars.filter(c => !p.refs.includes(c.id)), opt = c => `<option value="${c.id}">${esc(c.name || 'Sem nome')}</option>`;
+    const pcs = free.filter(c => !c.npc), npcs = free.filter(c => c.npc);
+    return `<select class="part-add" data-ch="advPartAdd" data-pid="${p.id}"><option value="">+ Adicionar ficha…</option>${pcs.length ? `<optgroup label="Personagens">${pcs.map(opt).join('')}</optgroup>` : ''}${npcs.length ? `<optgroup label="NPCs">${npcs.map(opt).join('')}</optgroup>` : ''}</select>`;
+  };
+  const block = (p, i) => {
+    const sheets = p.refs.map(id => S.chars.find(c => c.id === id)).filter(Boolean), isLoc = p.kind === 'local', o = open(p.id);
+    return `<div class="part${o ? ' open' : ''}">
+      <div class="part-head"><button class="part-tog" data-act="partToggle" data-pid="${p.id}" aria-label="${o ? 'Recolher' : 'Abrir'}">${o ? '▾' : '▸'}</button>${icon(isLoc ? 'map' : 'book')}
+        ${adm ? `<input class="part-name" data-ptext="name" data-pid="${p.id}" value="${esc(p.name)}" placeholder="Nome">` : `<b class="part-name" data-act="partToggle" data-pid="${p.id}">${esc(p.name)}</b>`}
+        <span class="tag">${isLoc ? 'Local' : 'Capítulo'}</span><small class="muted nowrap">${sheets.length} ficha(s)</small>
+        ${adm ? `<span class="part-tools"><button class="mini" data-act="advPartMove" data-pid="${p.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button class="mini" data-act="advPartMove" data-pid="${p.id}" data-d="1" ${i === parts.length - 1 ? 'disabled' : ''} aria-label="Descer">↓</button><button class="mini danger" data-act="advPartRemove" data-pid="${p.id}" aria-label="Excluir divisão">✕</button></span>` : ''}</div>
+      ${o ? `<div class="part-body">
+        <div class="part-chips">${sheets.map(c => chip(p, c)).join('') || '<span class="muted small">Nenhuma ficha aqui ainda.</span>'}</div>
+        ${adm ? addSel(p) : ''}
+        ${adm ? `<textarea data-ptext="notes" data-pid="${p.id}" placeholder="Anotações ${isLoc ? 'deste local' : 'deste capítulo'}…">${esc(p.notes || '')}</textarea>` : (p.notes ? `<p class="part-notes">${esc(p.notes)}</p>` : '')}
+      </div>` : ''}
+    </div>`;
+  };
+  return `<div class="card parts-card"><h2>${icon('book')} Capítulos e locais</h2>
+    ${adm ? `<p class="muted small">Divida a campanha em capítulos ou locais e coloque em cada um as fichas (personagens e NPCs) que aparecem ali.${CLOUD ? ' Os jogadores veem as divisões e as fichas dos personagens; as fichas de NPC continuam só suas.' : ''}</p>
+    <form class="expr part-form" data-form="advPartNew"><input name="name" placeholder="Ex.: Capítulo 1 — Vila de Barovia" autocomplete="off"><select name="kind"><option value="cap">Capítulo</option><option value="local">Local</option></select><button>Criar</button></form>` : ''}
+    ${parts.map(block).join('') || '<p class="muted small">Nenhuma divisão ainda.</p>'}
+  </div>`;
+}
+
 function renderAdventure() {
   const a = curAdv();
   a.combat = a.combat || { active: false, round: 1, turn: 0, order: [] };
   const members = advMembers(a).map(c => { const d = calc(c); playState(c, d); return { c, d }; });
   const test = S.ui.advTest || 'sk:percepcao';
   const tests = ADV_TESTS();
-  const others = S.chars.filter(c => !a.members.includes(c.id));
+  const others = S.chars.filter(c => !a.members.includes(c.id) && !c.npc);
   const cb = a.combat;
   const hpCtl = (kind, id) => `<span class="hpctl"><input type="number" min="0" placeholder="0"><button class="mini danger" data-act="advHp" data-kind="${kind}" data-id="${id}" data-m="dmg"${tipText('Dano', 'Subtrai o valor digitado dos PV.')}>−</button><button class="mini heal" data-act="advHp" data-kind="${kind}" data-id="${id}" data-m="heal"${tipText('Cura', 'Soma o valor digitado aos PV.')}>+</button></span>`;
   const bar = (hp, max) => `<div class="hpbar"><i style="width:${max ? Math.max(0, Math.min(100, hp / max * 100)) : 0}%"></i><b>${hp}/${max}</b></div>`;
@@ -79,6 +114,8 @@ function renderAdventure() {
       ${members.length ? `<div class="btn-row"><button class="ghost" data-act="advRest" data-m="curto"${tipText('Descanso curto do grupo', 'Aplica um descanso curto a todos os personagens da aventura: recupera recursos de descanso curto e espaços de pacto.')}>${icon('rest_short')} Descanso curto do grupo</button><button class="ghost" data-act="advRest" data-m="longo"${tipText('Descanso longo do grupo', 'Aplica um descanso longo a todos: PV, espaços de magia e recursos recuperados.')}>${icon('rest_long')} Descanso longo do grupo</button></div>` : ''}
     </div>
 
+    ${partsCard(a)}
+
     <div class="adv-cols">
       <div class="card">
         <h2>${icon('clash')} Iniciativa ${cb.active ? `<span class="tag ok">Rodada ${cb.round}</span>` : ''}</h2>
@@ -123,6 +160,14 @@ Object.assign(ACT, {
   newAdv() { const a = blankAdv(); S.advs.push(a); S.ui.view = 'adv'; S.ui.adv = a.id; },
   delAdv() { const a = curAdv(); if (!a || !confirm(`Excluir a aventura "${a.name}"? As fichas dos personagens não são apagadas.`)) return false; S.advs = S.advs.filter(x => x !== a); S.ui.view = 'char'; },
   advIcon(el) { curAdv().icon = el.dataset.n; },
+  partToggle(el) { S.ui.partOpen = S.ui.partOpen || {}; const id = el.dataset.pid; S.ui.partOpen[id] = S.ui.partOpen[id] === false; render(); return false; },
+  advPartDel(el) { const p = (curAdv().parts || []).find(x => x.id === el.dataset.pid); if (p) p.refs = p.refs.filter(id => id !== el.dataset.id); },
+  advPartMove(el) { const ps = curAdv().parts || [], i = ps.findIndex(x => x.id === el.dataset.pid), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= ps.length) return false; [ps[i], ps[j]] = [ps[j], ps[i]]; },
+  advPartRemove(el) {
+    const a = curAdv(), p = (a.parts || []).find(x => x.id === el.dataset.pid);
+    if (!p || !confirm(`Excluir "${p.name || 'divisão'}"? As fichas não são apagadas.`)) return false;
+    a.parts = a.parts.filter(x => x !== p);
+  },
   advImgMenu() {
     const a = curAdv();
     imgTarget = 'adv';
@@ -184,9 +229,16 @@ Object.assign(CH, {
     if (m && f) { f.ac.value = m[1]; f.hp.value = m[2]; f.init.value = m[3]; f.atk.value = m[4]; f.dmg.value = m[5]; f.dt.value = m[6]; }
     return false;
   },
+  advPartAdd(el) { const p = (curAdv().parts || []).find(x => x.id === el.dataset.pid); if (p && el.value && !p.refs.includes(el.value)) p.refs.push(el.value); },
   advAdd(el) { if (el.value && !curAdv().members.includes(el.value)) curAdv().members.push(el.value); },
   advInit(el) { const cb = curAdv().combat; cb.order[+el.dataset.i].init = +el.value || 0; const curKey = cb.order[cb.turn]; cb.order.sort((x, y) => y.init - x.init); cb.turn = Math.max(0, cb.order.indexOf(curKey)); }
 });
+FORM.advPartNew = form => {
+  const a = curAdv(), kind = form.kind.value === 'local' ? 'local' : 'cap';
+  a.parts = a.parts || [];
+  const n = a.parts.filter(p => p.kind === kind).length + 1;
+  a.parts.push({ id: uid(), name: form.name.value.trim() || (kind === 'local' ? `Local ${n}` : `Capítulo ${n}`), kind, notes: '', refs: [] });
+};
 FORM.advNpc = form => {
   const a = curAdv(), name = form.name.value.trim() || 'Criatura', qty = Math.max(1, Math.min(20, +form.qty.value || 1));
   for (let i = 1; i <= qty; i++) a.npcs.push({ id: uid(), name: qty > 1 ? `${name} ${i}` : name, ac: +form.ac.value || 10, hp: Math.max(1, +form.hp.value || 1), hpMax: Math.max(1, +form.hp.value || 1), init: +form.init.value || 0,

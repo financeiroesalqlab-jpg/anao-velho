@@ -791,3 +791,39 @@ body.cloud .hero-actions { display: flex; align-items: center; gap: 8px; flex-wr
   .draft-nav > * { flex: 1 1 100%; justify-content: center; }
   .draft-nav .create { margin-left: 0; }
 }
+
+/* v2.5 — NPCs, excluir ficha, capítulos e locais */
+.icon-only { padding: 7px 10px; }
+.icon-only .ic { font-size: 18px; }
+.npc-tag { background: #24302a; border-color: #4f7a62; color: #a9e0c2; }
+.side-list li.npc .badge { border-style: dashed; }
+.npc-flag { margin: 2px 0 10px; }
+.parts-card .part-form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.parts-card .part-form input { flex: 1 1 220px; }
+.parts-card .part-form select { flex: 0 0 auto; width: auto; }
+.part { border: 1px solid var(--line); border-radius: 9px; background: #15111a; margin-top: 8px; }
+.part.open { border-color: #4a3a5c; }
+.part-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; flex-wrap: wrap; }
+.part-head > .ic { color: var(--gold); font-size: 19px; }
+.part-tog { min-height: 0 !important; width: 28px; height: 28px; padding: 0; justify-content: center; background: none; border-color: transparent; color: var(--gold); }
+.part-name { flex: 1 1 160px; min-width: 0; font-family: var(--title); font-size: 15px; color: #fff3df; }
+b.part-name { cursor: pointer; }
+input.part-name { padding: 5px 8px; }
+.part-tools { display: flex; gap: 4px; margin-left: auto; }
+.part-body { padding: 4px 12px 12px 44px; display: flex; flex-direction: column; gap: 8px; }
+.part-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.part-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; border-radius: 20px; background: #1d1726; border: 1px solid var(--line); }
+.part-chip.npc { border-style: dashed; border-color: #4f7a62; }
+.part-chip .pc-open { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.part-chip .badge { width: 30px; height: 30px; font-size: 17px; }
+.part-chip .li-txt b { font-size: 14px; }
+.part-chip .li-txt small { font-size: 12px; }
+.part-chip:hover { border-color: var(--cls); }
+.part-add { max-width: 280px; }
+.part-body textarea { min-height: 70px; }
+.part-notes { margin: 0; white-space: pre-wrap; color: var(--muted); }
+@media (max-width: 600px) {
+  .part-body { padding-left: 12px; }
+  .part-add { max-width: none; }
+  .part-tools { margin-left: 0; }
+}

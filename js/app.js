@@ -20,10 +20,15 @@ Object.assign(ACT, {
   selChar(el) { S.ui.view = 'char'; S.ui.char = el.dataset.id; },
   newChar() { const c = newDraft(); S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem'; },
   dupChar(el, c) { const n = migrateChar(JSON.parse(JSON.stringify(c))); n.id = uid(); n.name = c.name + ' (cópia)'; S.chars.push(n); S.ui.char = n.id; },
+  newNpc() {
+    if (CLOUD && !isAdmin()) return false;
+    const c = blankChar(); c.npc = true; c.name = 'Novo NPC';
+    S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem';
+  },
   delChar(el, c) {
-    if (!confirm(`Excluir ${c.name}? Isto não pode ser desfeito.`)) return false;
+    if (!confirm(`Excluir a ficha de ${c.name || 'personagem'}? Isto não pode ser desfeito.`)) return false;
     S.chars = S.chars.filter(x => x !== c);
-    S.advs.forEach(a => { a.members = a.members.filter(id => id !== c.id); });
+    S.advs.forEach(a => { a.members = a.members.filter(id => id !== c.id); (a.parts || []).forEach(p => { p.refs = p.refs.filter(id => id !== c.id); }); });
     if (!S.chars.length) S.chars.push(newDraft());
     S.ui.char = S.chars[0].id;
   },
@@ -161,6 +166,9 @@ document.addEventListener('input', ev => {
     setPath(cur(), ds.text, el.value);
     save();
     if (ds.text === 'name') { renderSide(); const h = $('.hero h1'); if (h) h.textContent = el.value || 'Sem nome'; }
+  } else if (ds.ptext) {
+    const p = ((curAdv() || {}).parts || []).find(x => x.id === ds.pid);
+    if (p) { p[ds.ptext] = el.value; save(); }
   } else if (ds.atext) {
     const a = curAdv();
     if (a) { a[ds.atext] = el.value; save(); if (ds.atext === 'name') renderSide(); }

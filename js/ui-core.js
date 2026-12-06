@@ -281,16 +281,21 @@ function pending(c, d) {
 // ---------------------------------------------------------------- barra lateral
 function renderSide() {
   const c0 = cur();
+  const charLi = c => {
+    const k = getClass(c), rp = raceProps(c);
+    return `<li data-act="selChar" data-id="${c.id}" class="${S.ui.view === 'char' && c === c0 ? 'active' : ''}${c.npc ? ' npc' : ''}" style="--cls:${k.color || '#d9a441'}">
+          <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${esc(rp.name)} · ${esc(k.name)} ${c.level}${c.npc ? '' : ownerTag(c)}</small></span></li>`;
+  };
+  const pcs = S.chars.filter(c => !c.npc), npcs = S.chars.filter(c => c.npc);
   $('#side').innerHTML = `
     <div class="brand">${icon(CLOUD ? 'r_anao' : 'bat', 'brand-ic')}<div><b>${CLOUD ? 'Anão Velho' : 'Forja de Heróis'}</b><small>${CLOUD ? (isAdmin() ? 'Mestre' : 'D&amp;D 5ª edição') : '5ª edição'}</small></div></div>
     <div class="side-scroll">
       <h3>${icon('person')} Personagens</h3>
-      <ul class="side-list">${S.chars.map(c => {
-        const k = getClass(c), rp = raceProps(c);
-        return `<li data-act="selChar" data-id="${c.id}" class="${S.ui.view === 'char' && c === c0 ? 'active' : ''}" style="--cls:${k.color || '#d9a441'}">
-          <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${esc(rp.name)} · ${esc(k.name)} ${c.level}${ownerTag(c)}</small></span></li>`;
-      }).join('')}</ul>
+      <ul class="side-list">${pcs.map(charLi).join('')}</ul>
       <button class="ghost wide" data-act="newChar">+ Novo personagem</button>
+      ${!CLOUD || isAdmin() ? `<h3${CLOUD ? tipText('NPCs', 'Fichas completas de NPCs. Só o mestre vê: elas nunca vão para os jogadores, mesmo quando colocadas num capítulo da campanha.') : ''}>${icon('ghost')} NPCs</h3>
+      <ul class="side-list">${npcs.map(charLi).join('')}</ul>
+      <button class="ghost wide" data-act="newNpc">+ Novo NPC</button>` : ''}
       <h3>${icon('map')} ${CLOUD ? 'Campanhas' : 'Aventuras'}</h3>
       <ul class="side-list">${S.advs.map(a => `<li data-act="selAdv" data-id="${a.id}" class="${S.ui.view === 'adv' && S.ui.adv === a.id ? 'active' : ''}" style="--cls:#b3283a">
         <span class="badge${a.image ? ' has-img' : ''}">${advPic(a)}</span><span class="li-txt"><b>${esc(a.name)}</b><small>${a.members.length} personagem(ns)</small></span></li>`).join('')}</ul>
@@ -314,7 +319,7 @@ function charHeader(c, d) {
   return `<header class="hero" style="--cls:${k.color || '#d9a441'}">
     <div class="crest${c.portrait ? ' has-img' : ''}" data-act="portraitMenu"${tipText(c.portrait ? 'Retrato' : 'Adicionar retrato', c.portrait ? 'Clique para ver maior, trocar ou remover a imagem.' : 'Clique para enviar uma imagem do personagem (JPG, PNG ou WebP). Ela é reduzida automaticamente.')}>${portrait(c, k)}<span class="crest-lvl">${d.L}</span></div>
     <div class="hero-main"><h1>${esc(c.name || 'Sem nome')}</h1><p>${sub}</p>
-      ${c.draft ? '<span class="tag draft-tag">Em criação</span> ' : ''}${pend.length ? `<button class="pend${S.ui.pendOpen ? ' open' : ''}" data-act="pendToggle"${tipText('Pendências', 'Clique para ver a lista. Clique num item para ir direto ao quadro onde ele se resolve.')}>⚠ ${pend.length} pendência${pend.length > 1 ? 's' : ''} ${S.ui.pendOpen ? '▴' : '▾'}</button>` : '<span class="pend ok">✓ Tudo escolhido</span>'}
+      ${c.npc ? '<span class="tag npc-tag">NPC</span> ' : ''}${c.draft ? '<span class="tag draft-tag">Em criação</span> ' : ''}${pend.length ? `<button class="pend${S.ui.pendOpen ? ' open' : ''}" data-act="pendToggle"${tipText('Pendências', 'Clique para ver a lista. Clique num item para ir direto ao quadro onde ele se resolve.')}>⚠ ${pend.length} pendência${pend.length > 1 ? 's' : ''} ${S.ui.pendOpen ? '▴' : '▾'}</button>` : '<span class="pend ok">✓ Tudo escolhido</span>'}
     </div>
     <div class="pills">
       <div class="pill hp"${tipText('Pontos de Vida', 'Atual / máximo. Controle dano e cura na aba Em Jogo.')}>${icon('hp')}<b>${p.hp}<small>/${d.hp}</small></b><i style="width:${hpPct}%"></i></div>
@@ -325,6 +330,7 @@ function charHeader(c, d) {
     </div>
     <div class="hero-actions">
       ${cloudHeroExtra(c)}
+      ${!CLOUD || isAdmin() || ownChar(c) ? `<button class="ghost danger icon-only" data-act="delChar" aria-label="Excluir ficha"${tipText('Excluir ficha', 'Apaga esta ficha de vez (pede confirmação). Exporte antes se quiser guardar uma cópia.')}>${icon('trash')}</button>` : ''}
       ${c.draft ? `<button class="primary" data-act="createChar"${tipText('Criar ficha', pend.length ? 'Ainda há pendências; você verá a lista antes de confirmar.' : 'Tudo escolhido. Confirma a criação do personagem.')}>✓ Criar ficha</button>`
         : `<button class="primary" data-act="levelup" ${c.level >= 20 ? 'disabled' : ''}>${icon('up')} ${c.level >= 20 ? 'Nível máximo' : 'Subir de nível'}</button>`}
     </div>

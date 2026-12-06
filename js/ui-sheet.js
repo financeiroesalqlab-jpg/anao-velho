@@ -327,6 +327,11 @@ Object.assign(ACT, {
 const toggleIn = (arr, v, on) => { const i = arr.indexOf(v); if (on && i < 0) arr.push(v); if (!on && i >= 0) arr.splice(i, 1); };
 Object.assign(CH, {
   cantrip(el, c) { toggleIn(c.cantrips, el.dataset.n, el.checked); },
+  npcFlag(el, c) {
+    if (CLOUD && !isAdmin()) return false;
+    c.npc = el.checked;
+    if (c.npc) { delete c.draft; S.advs.forEach(a => { a.members = a.members.filter(id => id !== c.id); }); }
+  },
   spell(el, c) { toggleIn(c.spells, el.dataset.n, el.checked); },
   arcanum(el, c) { c.arcanum[el.dataset.lv] = el.value; },
   play(el, c) { c.play[el.dataset.f] = el.type === 'checkbox' ? el.checked : +el.value || 0; }

@@ -33,6 +33,9 @@ Descrições são **resumos escritos de memória** (não o texto dos livros). Ca
 - **Imagem do personagem** (retrato), reduzida automaticamente, mostrada na lista, no topo da ficha e na aventura.
 - **Imagem da campanha** (`a.image`, clicar no brasão da aventura): aparece no topo da campanha, na lista lateral e na barra do celular. No site, só o mestre troca.
 - Subida de nível com assistente (PV média/rolado, subclasse, aumento de atributo ou talento).
+- **Fichas de NPC** (`c.npc = true`): seção própria "NPCs" na barra lateral (+ Novo NPC) e caixa "Ficha de NPC" na Identidade. Não entram no grupo da campanha. No site só o mestre vê (ficam sem `campaign_id`, então o banco não as entrega aos jogadores).
+- **Excluir ficha:** botão de lixeira no topo da ficha (e o antigo no fim do quadro Identidade).
+- **Capítulos e locais** na campanha (`a.parts = [{id, name, kind: cap|local, notes, refs: [ids de fichas]}]`): o mestre cria, renomeia, reordena e exclui divisões e coloca fichas de personagens e NPCs em cada uma; clicar na ficha abre. Jogadores veem as divisões e só as fichas que já podem ver.
 - Aventuras/campanhas: grupo, teste em grupo, iniciativa com ordem de turnos, monstros/NPCs com ataque, descanso em grupo, anotações.
 - Importar/exportar JSON (personagem ou backup completo).
 - **Celular e tablet:** abaixo de 1100 px aparece uma barra superior com "Fichas" (lista de personagens/campanhas) e "Dados" (bandeja e ficha rápida), que abrem como gavetas; o painel de dados vira gaveta à direita. Abaixo de 860 px a lista lateral também vira gaveta, a página inteira rola, as abas ficam grudadas no topo e roláveis na horizontal. Abaixo de 600 px: cabeçalho compacto, campos em uma coluna, botões com área de toque maior, grupo da aventura em cartões, janela de rolagem na largura da tela. Dicas: um toque mostra, tocar fora esconde.
@@ -103,6 +106,7 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 - **2.1.0** — descrições em quase tudo, nova animação dos dados, seletores em chips, concentração, bestiário, descanso em grupo, regras rápidas.
 - **2.2.0** — bandeja de dados, retrato do personagem, modo site "Anão Velho" (login, campanhas, permissões).
 - **2.3.0** — site otimizado para celular e tablet (barra superior, gavetas, abas roláveis, grupo em cartões).
+- **2.5.0** — fichas de NPC separadas, botão de excluir ficha visível, capítulos e locais na campanha.
 - **2.4.0** — imagem da campanha, descrição das magias na escolha (botão "i"), pendências clicáveis que levam ao quadro, quadros destacados, rascunho com passos e botão "Criar ficha".
 
 ## Pendências / ideias
@@ -112,11 +116,12 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 - Conferir descrições dos livros menos comuns e os valores dos monstros (escritos de memória).
 - Site: edição simultânea da mesma ficha por duas pessoas — vale a última gravação.
 - E-mails do Supabase grátis: **2 por hora** (limite travado). Para mais, configurar SMTP próprio (ex.: Resend ou Brevo, ambos têm plano grátis) em *Authentication → Emails → SMTP Settings*, ou desligar "Confirm email".
+- Ideia: enviar imagens/PDFs aos jogadores pelo Supabase Storage (grátis: 1 GB, até 50 MB por arquivo), num bucket privado com regras por campanha.
 - Ideia: botões com IA (dicas do personagem, "o que muda no próximo nível") via Supabase Edge Function chamando a API da Anthropic, com a chave guardada como segredo do Supabase (nunca no site).
 
 ## Estado atual
 
-Atualizado em 06/12/2026 (versão 2.4.0 — imagem da campanha, descrição das magias, pendências clicáveis e "Criar ficha" testados no desktop 1400×900 e no celular 375×812; site publicado).
+Atualizado em 06/12/2026 (versão 2.5.0 — NPCs, excluir ficha e capítulos/locais testados no desktop e no celular; antes, 2.4.0 — imagem da campanha, descrição das magias, pendências clicáveis e "Criar ficha" testados no desktop 1400×900 e no celular 375×812; site publicado).
 
 - **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (público desde 06/12/2026, autorizado pelo usuário; branch `main`).
 - **Site no ar:** https://financeiroesalqlab-jpg.github.io/anao-velho/ (GitHub Pages, publica sozinho a cada push na `main`, leva ~1 min).
