@@ -17,7 +17,7 @@ Object.assign(ACT, {
     b.classList.toggle(cls);
     return false;
   },
-  selChar(el) { S.ui.view = 'char'; S.ui.char = el.dataset.id; },
+  selChar(el) { S.ui.view = 'char'; S.ui.char = el.dataset.id; draftStartTab(); },
   newChar() { const c = newDraft(); S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem'; },
   dupChar(el, c) { const n = migrateChar(JSON.parse(JSON.stringify(c))); n.id = uid(); n.name = c.name + ' (cópia)'; S.chars.push(n); S.ui.char = n.id; },
   // coloca o NPC em cena numa campanha (pergunta qual, se houver mais de uma)

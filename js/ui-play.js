@@ -527,7 +527,10 @@ function renderBottombar() {
   const btn = (on, attrs, ic, label, dot) => `<button class="${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span>${label}</span>${dot ? `<em class="tab-dot">${dot}</em>` : ''}</button>`;
   const tab = t => !inAdv && S.ui.tab === t;
   const req = camp && CLOUD && !isAdmin() ? reqMine(camp).length : 0;
-  el.innerHTML = btn(tab('jogo'), 'data-act="goTab" data-tab="jogo"', 'tabletop', 'Em jogo')
+  const first = c.draft && !inAdv
+    ? btn(draftSteps(calc(c)).includes(S.ui.tab), 'data-act="goTab" data-tab="origem"', 'scroll', 'Criação')
+    : btn(tab('jogo'), 'data-act="goTab" data-tab="jogo"', 'tabletop', 'Em jogo');
+  el.innerHTML = first
     + btn(tab('pericias'), 'data-act="goTab" data-tab="pericias"', 'skills', 'Perícias')
     + (caster ? btn(tab('magias'), 'data-act="goTab" data-tab="magias"', 'spells', 'Magias') : btn(tab('equip'), 'data-act="goTab" data-tab="equip"', 'sword', 'Ataques'))
     + (camp ? btn(inAdv, `data-act="selAdv" data-id="${camp.id}"`, 'map', CLOUD ? 'Campanha' : 'Aventura', req ? '!' : (camp.combat && camp.combat.active ? '⚔' : '')) : '')

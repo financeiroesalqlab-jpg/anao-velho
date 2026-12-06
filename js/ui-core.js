@@ -25,6 +25,12 @@ function loadState() {
   if (!S.chars.length) S.chars.push(newDraft());
   if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = S.chars[0].id;
   if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
+  draftStartTab();
+}
+// ficha ainda em criação (ex.: primeiro login) abre nos passos de criação, não em "Em jogo"
+function draftStartTab() {
+  const c = S.chars.find(x => x.id === S.ui.char);
+  if (S.ui.view === 'char' && c && c.draft && !draftSteps(calc(c)).includes(S.ui.tab)) S.ui.tab = 'origem';
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
 const cur = () => S.chars.find(c => c.id === S.ui.char) || S.chars[0];

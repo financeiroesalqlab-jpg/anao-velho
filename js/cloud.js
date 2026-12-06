@@ -213,6 +213,8 @@ async function cloudLoad() {
   if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
   await loadDocs();
   if (S.ui.view === 'adv' && !S.advs.some(a => a.id === S.ui.adv)) S.ui.view = 'char';
+  if (!isAdmin() && !S.chars.some(c => ownChar(c) && !c.draft)) S.ui.view = 'char';
+  draftStartTab();
 }
 function rowToChar(r) {
   Cloud.meta[r.id] = { owner: r.owner, campaign_id: r.campaign_id, max_level: r.max_level };
