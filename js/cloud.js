@@ -1,0 +1,478 @@
+// Modo site "Anão Velho": login, sincronização com o Supabase e permissões (mestre x jogador).
+// Só entra em ação quando js/config.js tem url/key e o app NÃO está dentro do Electron.
+'use strict';
+
+const CFG = window.ANAO_CONFIG || {};
+const CLOUD = !!(CFG.url && CFG.key && window.supabase && window.supabase.createClient) && !/Electron/i.test(navigator.userAgent);
+const UI_KEY = 'anaovelho_ui';
+const Cloud = { sb: null, user: null, profile: null, profiles: {}, players: [], meta: {}, synced: { c: {}, a: {} },
+  timer: null, pushing: false, again: false, started: false, status: '' };
+
+const isAdmin = () => !CLOUD || !!(Cloud.profile && Cloud.profile.is_admin);
+const ownChar = c => !CLOUD || !c || !Cloud.meta[c.id] || Cloud.meta[c.id].owner === Cloud.user.id;
+const maxLevel = c => (!CLOUD || isAdmin() ? 20 : Math.max((Cloud.meta[c.id] || {}).max_level || 1, 1));
+const profName = id => { const p = Cloud.profiles[id]; return p ? (p.name || p.email || 'jogador') : 'jogador'; };
+
+// JSON com chaves ordenadas: o banco (jsonb) reordena as chaves, então comparamos assim
+function stable(v) {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+const advPayload = a => { const { id, name, code, members, ...data } = a; return data; };
+const genCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+
+const AUTH_ERR = [
+  [/invalid login credentials/i, 'E-mail ou senha incorretos.'],
+  [/email not confirmed/i, 'Confirme seu e-mail antes de entrar (veja a caixa de entrada e o spam).'],
+  [/already registered|already been registered/i, 'Já existe uma conta com este e-mail.'],
+  [/at least 6|password should/i, 'A senha precisa ter pelo menos 6 caracteres.'],
+  [/rate limit|too many/i, 'Muitas tentativas em pouco tempo. Espere alguns minutos e tente de novo.'],
+  [/invalid email|unable to validate email/i, 'E-mail inválido.'],
+  [/same password|different from the old/i, 'A nova senha precisa ser diferente da anterior.'],
+  [/failed to fetch|network/i, 'Sem conexão com o servidor. Verifique a internet.']
+];
+const errPt = e => { const m = String((e && e.message) || e || 'Erro desconhecido'); const f = AUTH_ERR.find(([re]) => re.test(m)); return f ? f[1] : m; };
+
+// ---------------------------------------------------------------- tela de login
+function authHtml(mode, msg = '', ok = false) {
+  const tabs = mode === 'entrar' || mode === 'criar' ? `<div class="auth-tabs">
+      <button type="button" data-auth="entrar" class="${mode === 'entrar' ? 'on' : ''}">Entrar</button>
+      <button type="button" data-auth="criar" class="${mode === 'criar' ? 'on' : ''}">Criar conta</button></div>` : '';
+  const forms = {
+    entrar: `<form data-authf="entrar">
+        <label>E-mail</label><input name="email" type="email" autocomplete="email" required>
+        <label>Senha</label><input name="pass" type="password" autocomplete="current-password" required>
+        <button class="primary wide">Entrar</button>
+        <button type="button" class="linkish" data-auth="esqueci">Esqueci minha senha</button></form>`,
+    criar: `<form data-authf="criar">
+        <label>Seu nome</label><input name="name" autocomplete="nickname" required maxlength="40" placeholder="Como o grupo te chama">
+        <label>E-mail</label><input name="email" type="email" autocomplete="email" required>
+        <label>Senha</label><input name="pass" type="password" autocomplete="new-password" minlength="6" required placeholder="Pelo menos 6 caracteres">
+        <label>Repita a senha</label><input name="pass2" type="password" autocomplete="new-password" minlength="6" required>
+        <button class="primary wide">Criar conta</button>
+        <p class="muted small">Você vai receber um e-mail para confirmar a conta antes do primeiro acesso.</p></form>`,
+    esqueci: `<form data-authf="esqueci">
+        <h3>Recuperar senha</h3>
+        <label>E-mail da conta</label><input name="email" type="email" autocomplete="email" required>
+        <button class="primary wide">Enviar link de recuperação</button>
+        <button type="button" class="linkish" data-auth="entrar">Voltar</button></form>`,
+    nova: `<form data-authf="nova">
+        <h3>Escolha uma nova senha</h3>
+        <label>Nova senha</label><input name="pass" type="password" autocomplete="new-password" minlength="6" required>
+        <label>Repita a nova senha</label><input name="pass2" type="password" autocomplete="new-password" minlength="6" required>
+        <button class="primary wide">Salvar nova senha</button></form>`,
+    aviso: `<div class="auth-note">${icon('scroll')}<p>${msg}</p><button type="button" class="primary wide" data-auth="entrar">Ir para o login</button></div>`
+  };
+  return `<div class="auth-box">
+    <div class="auth-brand">${icon('r_anao', 'auth-ic')}<h1>Anão Velho</h1><p>Fichas e campanhas de D&amp;D 5ª edição</p></div>
+    ${tabs}${forms[mode] || forms.entrar}
+    ${mode !== 'aviso' && msg ? `<p class="auth-msg ${ok ? 'ok' : ''}">${msg}</p>` : ''}
+  </div>`;
+}
+function showAuth(mode, msg, ok) {
+  let el = $('#auth');
+  if (!el) { el = document.createElement('div'); el.id = 'auth'; document.body.appendChild(el); }
+  el.innerHTML = authHtml(mode, msg, ok);
+  el.hidden = false;
+  const first = $('input', el); if (first) first.focus();
+}
+function hideAuth() { const el = $('#auth'); if (el) el.hidden = true; }
+const redirectUrl = () => location.origin + location.pathname;
+
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('#auth [data-auth]');
+  if (b) { ev.preventDefault(); showAuth(b.dataset.auth); }
+});
+document.addEventListener('submit', async ev => {
+  const f = ev.target.closest && ev.target.closest('#auth form[data-authf]');
+  if (!f) return;
+  ev.preventDefault();
+  const mode = f.dataset.authf, v = n => (f[n] ? f[n].value.trim() : ''), btn = $('button.primary', f);
+  const fail = m => showAuth(mode, errPt(m));
+  btn.disabled = true; btn.textContent = 'Aguarde…';
+  try {
+    const auth = Cloud.sb.auth;
+    if (mode === 'entrar') {
+      const { data, error } = await auth.signInWithPassword({ email: v('email'), password: f.pass.value });
+      if (error) return fail(error);
+      await cloudStart(data.user);
+    } else if (mode === 'criar') {
+      if (f.pass.value !== f.pass2.value) return fail('As senhas não são iguais.');
+      const { data, error } = await auth.signUp({ email: v('email'), password: f.pass.value, options: { data: { name: v('name') }, emailRedirectTo: redirectUrl() } });
+      if (error) return fail(error);
+      if (data.session) await cloudStart(data.user);
+      else showAuth('aviso', `Conta criada! Enviamos um e-mail de confirmação para <b>${esc(v('email'))}</b>. Abra o link do e-mail (veja também o spam) e depois entre com sua senha.`);
+    } else if (mode === 'esqueci') {
+      const { error } = await auth.resetPasswordForEmail(v('email'), { redirectTo: redirectUrl() });
+      if (error) return fail(error);
+      showAuth('aviso', `Se existir uma conta com <b>${esc(v('email'))}</b>, enviamos um link para criar uma nova senha.`);
+    } else if (mode === 'nova') {
+      if (f.pass.value !== f.pass2.value) return fail('As senhas não são iguais.');
+      const { data, error } = await auth.updateUser({ password: f.pass.value });
+      if (error) return fail(error);
+      history.replaceState(null, '', redirectUrl());
+      hideAuth(); toast('Senha alterada.');
+      if (!Cloud.started) await cloudStart(data.user);
+    }
+  } catch (e) { fail(e); }
+});
+
+// ---------------------------------------------------------------- início
+async function cloudBoot() {
+  document.body.classList.add('cloud');
+  document.title = 'Anão Velho';
+  Cloud.sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } });
+  const recovering = /type=recovery/.test(location.hash);
+  Cloud.sb.auth.onAuthStateChange(ev => {
+    if (ev === 'PASSWORD_RECOVERY') setTimeout(() => showAuth('nova'), 0);
+    else if (ev === 'SIGNED_OUT' && Cloud.started) location.reload();
+  });
+  const errHash = /error_description=([^&]+)/.exec(location.hash);
+  const { data } = await Cloud.sb.auth.getSession();
+  if (errHash) { history.replaceState(null, '', redirectUrl()); return showAuth('entrar', 'O link expirou ou já foi usado: ' + esc(decodeURIComponent(errHash[1].replace(/\+/g, ' ')))); }
+  if (!data.session) return showAuth('entrar');
+  if (/access_token/.test(location.hash) && !recovering) history.replaceState(null, '', redirectUrl());
+  await cloudStart(data.session.user);
+  if (recovering) showAuth('nova');
+}
+
+async function cloudStart(user) {
+  if (Cloud.started) return;
+  Cloud.started = true;
+  Cloud.user = user;
+  hideAuth();
+  $('#main').innerHTML = '<div class="cloud-loading">' + icon('r_anao') + '<p>Abrindo a taverna…</p></div>';
+  try {
+    await cloudLoad();
+  } catch (e) {
+    Cloud.started = false;
+    return showAuth('entrar', 'Não foi possível carregar os dados: ' + esc(errPt(e)));
+  }
+  window.save = cloudSave;
+  render();
+  cloudSubscribe();
+  window.addEventListener('beforeunload', ev => { if (Cloud.timer || Cloud.pushing) { cloudPush(); ev.preventDefault(); ev.returnValue = ''; } });
+}
+
+async function cloudLoad() {
+  const sb = Cloud.sb;
+  const [pr, ch, ca, pl] = await Promise.all([
+    sb.from('profiles').select('id,name,email,is_admin'),
+    sb.from('characters').select('*').order('updated_at', { ascending: true }),
+    sb.from('campaigns').select('*').order('created_at', { ascending: true }),
+    sb.from('campaign_players').select('*')
+  ]);
+  for (const r of [pr, ch, ca, pl]) if (r.error) throw r.error;
+  Cloud.profiles = Object.fromEntries(pr.data.map(p => [p.id, p]));
+  Cloud.profile = Cloud.profiles[Cloud.user.id] || { id: Cloud.user.id, email: Cloud.user.email, name: Cloud.user.email, is_admin: false };
+  Cloud.players = pl.data;
+  Cloud.meta = {}; Cloud.synced = { c: {}, a: {} };
+  const chars = ch.data.map(r => rowToChar(r));
+  const advs = ca.data.map(r => rowToAdv(r, chars));
+  let ui = {};
+  try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch { ui = {}; }
+  S = { chars, advs, ui: Object.assign({ view: 'char', char: null, adv: null, tab: 'origem', dockTab: 'ficha', rollMode: 'normal' }, ui) };
+  if (!S.chars.some(ownChar)) { const c = blankChar(); c.player = Cloud.profile.name || ''; S.chars.push(c); }
+  if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = (S.chars.find(ownChar) || S.chars[0]).id;
+  if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
+  if (S.ui.view === 'adv' && !S.advs.some(a => a.id === S.ui.adv)) S.ui.view = 'char';
+}
+function rowToChar(r) {
+  Cloud.meta[r.id] = { owner: r.owner, campaign_id: r.campaign_id, max_level: r.max_level };
+  const c = migrateChar(Object.assign({}, r.data, { id: r.id }));
+  Cloud.synced.c[r.id] = stable(c);
+  return c;
+}
+function rowToAdv(r, chars) {
+  const a = Object.assign(blankAdv(), r.data || {}, { id: r.id, name: r.name, code: r.code });
+  a.members = (chars || S.chars).filter(c => (Cloud.meta[c.id] || {}).campaign_id === r.id).map(c => c.id);
+  Cloud.synced.a[r.id] = stable({ name: a.name, code: a.code, data: advPayload(a) });
+  return a;
+}
+const refreshMembers = () => S.advs.forEach(a => { a.members = S.chars.filter(c => (Cloud.meta[c.id] || {}).campaign_id === a.id).map(c => c.id); });
+
+// ---------------------------------------------------------------- gravação
+function cloudSave() {
+  try { localStorage.setItem(UI_KEY, JSON.stringify(S.ui)); } catch { /* sem espaço: ignora */ }
+  clearTimeout(Cloud.timer);
+  Cloud.timer = setTimeout(cloudPush, 700);
+  setStatus('Salvando…', 'busy');
+}
+function setStatus(text, cls) {
+  Cloud.status = text; Cloud.statusCls = cls || '';
+  const el = $('#cloudStatus');
+  if (el) { el.textContent = text; el.className = 'cloud-status ' + (cls || ''); }
+}
+
+async function cloudPush() {
+  clearTimeout(Cloud.timer); Cloud.timer = null;
+  if (Cloud.pushing) { Cloud.again = true; return; }
+  Cloud.pushing = true;
+  const sb = Cloud.sb, me = Cloud.user.id, adm = isAdmin();
+  let errors = [];
+  try {
+    // 1) campanhas (só o mestre)
+    if (adm) {
+      const rows = [];
+      for (const a of S.advs) {
+        if (!a.code) a.code = genCode();
+        const snap = stable({ name: a.name, code: a.code, data: advPayload(a) });
+        if (Cloud.synced.a[a.id] !== snap) rows.push({ row: { id: a.id, name: a.name, code: a.code, data: advPayload(a) }, snap });
+      }
+      if (rows.length) {
+        const { error } = await sb.from('campaigns').upsert(rows.map(x => x.row));
+        if (error) errors.push(error); else rows.forEach(x => { Cloud.synced.a[x.row.id] = x.snap; });
+      }
+    }
+    // 2) personagens
+    const campOf = {};
+    if (adm) S.advs.forEach(a => a.members.forEach(id => { if (!campOf[id]) campOf[id] = a.id; }));
+    for (const c of S.chars.slice()) {
+      const m = Cloud.meta[c.id];
+      if (m && !adm && m.owner !== me) continue;           // ficha de outro jogador: só leitura
+      const snap = stable(c);
+      const camp = adm ? (campOf[c.id] || null) : (m ? m.campaign_id : null);
+      if (m && Cloud.synced.c[c.id] === snap && m.campaign_id === camp) continue;
+      if (!m) {
+        const { data, error } = await sb.from('characters').insert({ id: c.id, owner: me, campaign_id: adm ? camp : null, data: c }).select().single();
+        if (error) {
+          errors.push(error);
+          if (/nível|level/i.test(error.message)) {   // jogador tentou criar/importar personagem acima do nível 1
+            S.chars = S.chars.filter(x => x !== c);
+            if (!S.chars.length) S.chars.push(blankChar());
+            if (S.ui.char === c.id) S.ui.char = (S.chars.find(ownChar) || S.chars[0]).id;
+            alert(`"${c.name}" não foi salvo: personagens novos de jogador começam no nível 1. Peça ao mestre para importar a ficha e passar para você.`);
+            render();
+          }
+          continue;
+        }
+        Cloud.meta[c.id] = { owner: data.owner, campaign_id: data.campaign_id, max_level: data.max_level };
+      } else {
+        const upd = adm ? { data: c, campaign_id: camp } : { data: c };
+        const { data, error } = await sb.from('characters').update(upd).eq('id', c.id).select().single();
+        if (error) { errors.push(error); continue; }
+        Object.assign(Cloud.meta[c.id], { campaign_id: data.campaign_id, max_level: data.max_level });
+      }
+      Cloud.synced.c[c.id] = snap;
+    }
+    // 3) exclusões
+    const ids = new Set(S.chars.map(c => c.id));
+    for (const id of Object.keys(Cloud.synced.c)) {
+      if (ids.has(id)) continue;
+      const m = Cloud.meta[id];
+      if (m && !adm && m.owner !== me) { delete Cloud.synced.c[id]; continue; }
+      const { error } = await sb.from('characters').delete().eq('id', id);
+      if (error) errors.push(error); else { delete Cloud.synced.c[id]; delete Cloud.meta[id]; }
+    }
+    if (adm) {
+      const aids = new Set(S.advs.map(a => a.id));
+      for (const id of Object.keys(Cloud.synced.a)) {
+        if (aids.has(id)) continue;
+        const { error } = await sb.from('campaigns').delete().eq('id', id);
+        if (error) errors.push(error); else delete Cloud.synced.a[id];
+      }
+    }
+  } catch (e) { errors.push(e); }
+  Cloud.pushing = false;
+  if (errors.length) { setStatus('Erro ao salvar', 'err'); toast('Não foi possível salvar: ' + errPt(errors[0])); }
+  else setStatus('Salvo ✓', 'ok');
+  if (Cloud.again) { Cloud.again = false; cloudPush(); }
+}
+
+// ---------------------------------------------------------------- tempo real
+function cloudSubscribe() {
+  Cloud.sb.channel('anao-velho')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'characters' }, onRemoteChar)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'campaigns' }, onRemoteCamp)
+    .subscribe();
+}
+function softRender() {
+  clearTimeout(Cloud.rt);
+  Cloud.rt = setTimeout(() => {
+    const a = document.activeElement;
+    if ((a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('#main, #modal')) || !$('#modal').hidden || Cloud.timer) return softRender();
+    render();
+  }, 500);
+}
+function onRemoteChar(p) {
+  if (p.eventType === 'DELETE') {
+    const id = p.old && p.old.id;
+    if (!id || !Cloud.meta[id]) return;
+    delete Cloud.meta[id]; delete Cloud.synced.c[id];
+    S.chars = S.chars.filter(c => c.id !== id);
+    if (!S.chars.length) S.chars.push(blankChar());
+    if (S.ui.char === id) S.ui.char = S.chars[0].id;
+    refreshMembers(); softRender(); return;
+  }
+  const r = p.new;
+  const old = Cloud.meta[r.id];
+  const levelGranted = old && !isAdmin() && r.owner === Cloud.user.id && r.max_level > old.max_level;
+  const c = migrateChar(Object.assign({}, r.data, { id: r.id }));
+  const snap = stable(c);
+  Cloud.meta[r.id] = { owner: r.owner, campaign_id: r.campaign_id, max_level: r.max_level };
+  if (Cloud.synced.c[r.id] !== snap) {
+    const i = S.chars.findIndex(x => x.id === r.id);
+    if (i >= 0) S.chars[i] = c; else S.chars.push(c);
+    Cloud.synced.c[r.id] = snap;
+  }
+  refreshMembers();
+  if (levelGranted) toast(`O mestre liberou o nível ${r.max_level} para ${c.name}! Use "Subir de nível".`);
+  softRender();
+}
+function onRemoteCamp(p) {
+  if (p.eventType === 'DELETE') {
+    const id = p.old && p.old.id;
+    S.advs = S.advs.filter(a => a.id !== id); delete Cloud.synced.a[id];
+    softRender(); return;
+  }
+  const r = p.new;
+  const snap = stable({ name: r.name, code: r.code, data: r.data || {} });
+  if (Cloud.synced.a[r.id] === snap) return;
+  const a = rowToAdv(r);
+  const i = S.advs.findIndex(x => x.id === r.id);
+  if (i >= 0) S.advs[i] = a; else S.advs.push(a);
+  softRender();
+}
+
+// ---------------------------------------------------------------- permissões na interface
+const READ_OK = new Set(['selChar', 'selAdv', 'goTab', 'dockTab', 'rollMode', 'trayAdd', 'trayDel', 'trayMod', 'trayClear', 'trayRoll', 'closeRoll', 'rules', 'about',
+  'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW']);
+function cloudBlocks(act, el) {
+  if (!CLOUD || isAdmin() || READ_OK.has(act)) return false;
+  if (S.ui.view === 'adv' || /^adv|Adv$/.test(act)) {
+    if (act === 'advHp' && el && el.dataset.kind === 'c') { const c = S.chars.find(x => x.id === el.dataset.id); if (c && ownChar(c)) return false; }
+    toast('Só o mestre pode alterar a campanha.');
+    return true;
+  }
+  if (!ownChar(cur())) { toast('Esta ficha é de outro jogador: somente leitura.'); return true; }
+  return false;
+}
+function cloudAfterRender() {
+  if (!CLOUD || !Cloud.started) return;
+  if (isAdmin()) return;
+  const ro = S.ui.view === 'adv' || !ownChar(cur());
+  if (ro) $$('#main input, #main select, #main textarea').forEach(el => {
+    if (el.dataset.filter || el.dataset.ch === 'advTest' || el.closest('.hpctl')) return;
+    el.disabled = true;
+  });
+  if (S.ui.view === 'char') {
+    const c = cur();
+    if (ownChar(c) && c.level >= maxLevel(c)) $$('[data-act="levelup"]').forEach(b => { b.disabled = true; b.title = 'O mestre ainda não liberou o próximo nível.'; });
+  }
+}
+
+// trechos de interface usados pelas outras telas
+function cloudHeroExtra(c) {
+  if (!CLOUD || !Cloud.started) return '';
+  const m = Cloud.meta[c.id] || {};
+  if (isAdmin()) {
+    if (!m.owner || m.owner === Cloud.user.id) return '';
+    const lib = (m.max_level || 1) > c.level;
+    return lib ? `<span class="tag ok"${tipText('Nível liberado', `${profName(m.owner)} já pode subir ${c.name} para o nível ${m.max_level}.`)}>✓ Nível ${m.max_level} liberado</span>`
+      : `<button class="ghost" data-act="grantLevel" ${c.level >= 20 ? 'disabled' : ''}${tipText('Liberar nível', `Permite que ${profName(m.owner)} suba ${c.name} para o nível ${c.level + 1} e faça as escolhas do novo nível.`)}>${icon('up')} Liberar nível ${c.level + 1}</button>`;
+  }
+  if (!ownChar(c)) return `<span class="tag"${tipText('Somente leitura', 'Ficha de outro jogador da sua campanha.')}>de ${esc(profName(m.owner))}</span>`;
+  return c.level < maxLevel(c) ? `<span class="tag ok lvl-free">Nível ${c.level + 1} liberado!</span>`
+    : `<span class="tag"${tipText('Subida de nível', 'Quando o mestre liberar o próximo nível, o botão "Subir de nível" fica disponível.')}>Aguardando o mestre</span>`;
+}
+function ownerTag(c) {
+  if (!CLOUD || !Cloud.started) return '';
+  const m = Cloud.meta[c.id];
+  if (!m || m.owner === Cloud.user.id) return '';
+  return ` · ${esc(profName(m.owner))}`;
+}
+function cloudOwnerField(c) {
+  if (!CLOUD || !Cloud.started || !isAdmin()) return '';
+  const m = Cloud.meta[c.id];
+  if (!m) return '';
+  return `<div><label${tipText('Dono da ficha', 'Jogador que pode editar este personagem. Use para passar uma ficha importada para o jogador certo.')}>Dono da ficha</label>
+    <select data-ch="setOwner">${Object.values(Cloud.profiles).map(p => `<option value="${p.id}" ${p.id === m.owner ? 'selected' : ''}>${esc(p.name || p.email)}${p.is_admin ? ' (mestre)' : ''}</option>`).join('')}</select></div>`;
+}
+function cloudAdvInfo(a) {
+  if (!CLOUD || !Cloud.started) return '';
+  const players = Cloud.players.filter(p => p.campaign_id === a.id).map(p => profName(p.user_id));
+  return `<div class="camp-code"><span${tipText('Código de convite', 'Passe este código aos jogadores. Eles entram em "Entrar numa campanha" e escolhem qual personagem levam.')}>Código: <b>${esc(a.code || '(salvando…)')}</b></span>
+    ${a.code ? `<button class="mini" data-act="copyCode" data-code="${esc(a.code)}">Copiar</button>` : ''}
+    <span class="muted small">${players.length ? 'Jogadores: ' + players.map(esc).join(', ') : 'Nenhum jogador entrou ainda.'}</span>
+    <button class="mini ghost" data-act="cloudReload"${tipText('Atualizar', 'Recarrega fichas, jogadores e campanhas do servidor.')}>↻</button></div>`;
+}
+function cloudFoot() {
+  if (!CLOUD || !Cloud.started) return '';
+  return `<div class="cloud-user"><span${tipText(Cloud.profile.name || '', (Cloud.profile.email || '') + (isAdmin() ? ' · mestre (vê e edita tudo)' : ' · jogador'))}>${icon(isAdmin() ? 'crown' : 'person')} ${esc(Cloud.profile.name || Cloud.profile.email)}</span>
+    <span id="cloudStatus" class="cloud-status ${Cloud.statusCls || ''}">${esc(Cloud.status)}</span>
+    <button class="mini ghost" data-act="logout">Sair</button></div>`;
+}
+
+// ---------------------------------------------------------------- ações do modo site
+Object.assign(ACT, {
+  logout() { (async () => { await cloudPush(); await Cloud.sb.auth.signOut(); location.reload(); })(); return false; },
+  cloudReload() { (async () => { await cloudPush(); await cloudLoad(); render(); toast('Dados atualizados.'); })(); return false; },
+  copyCode(el) { navigator.clipboard && navigator.clipboard.writeText(el.dataset.code); toast('Código copiado: ' + el.dataset.code); return false; },
+  grantLevel(el, c) {
+    (async () => {
+      await cloudPush();
+      const { error } = await Cloud.sb.rpc('set_max_level', { p_char: c.id, p_level: c.level + 1 });
+      if (error) return toast('Erro: ' + errPt(error));
+      Cloud.meta[c.id].max_level = c.level + 1;
+      toast(`Nível ${c.level + 1} liberado para ${c.name}.`);
+      render();
+    })();
+    return false;
+  },
+  joinCamp() {
+    const mine = S.chars.filter(ownChar);
+    openModal(`<h2>${icon('map')} Entrar numa campanha</h2>
+      <p class="muted">Peça ao mestre o código de convite da campanha.</p>
+      <form data-form="joinCamp">
+        <label>Código</label><input name="code" required maxlength="12" autocomplete="off" style="text-transform:uppercase" placeholder="Ex.: K7M2QX">
+        <label>Personagem que você leva</label>
+        <select name="char"><option value="">(escolher depois)</option>${mine.map(c => `<option value="${c.id}" ${c.id === S.ui.char ? 'selected' : ''}>${esc(c.name)} (${esc(getClass(c).name)} ${c.level})</option>`).join('')}</select>
+        <div class="foot"><button type="button" class="ghost" data-act="closeModal">Cancelar</button><button class="primary">Entrar</button></div>
+      </form>`);
+    return false;
+  }
+});
+FORM.joinCamp = form => {
+  const code = form.code.value.trim(), ch = form.char.value || null;
+  (async () => {
+    await cloudPush();
+    const { data, error } = await Cloud.sb.rpc('join_campaign', { p_code: code, p_char: ch });
+    if (error) return toast(errPt(error));
+    closeModal();
+    await cloudLoad();
+    S.ui.view = 'adv'; S.ui.adv = data;
+    render();
+    toast('Você entrou na campanha!');
+  })();
+  return false;
+};
+CH.setOwner = (el, c) => {
+  (async () => {
+    await cloudPush();
+    const { error } = await Cloud.sb.from('characters').update({ owner: el.value }).eq('id', c.id);
+    if (error) return toast('Erro: ' + errPt(error));
+    Cloud.meta[c.id].owner = el.value;
+    toast(`${c.name} agora é de ${profName(el.value)}.`);
+    render();
+  })();
+  return false;
+};
+
+// no site, cada personagem fica em uma campanha só; o jogador só sobe até o nível liberado
+if (CLOUD) {
+  const advAdd = CH.advAdd;
+  CH.advAdd = (el, c, ev) => { if (el.value) S.advs.forEach(a => { if (a !== curAdv()) a.members = a.members.filter(id => id !== el.value); }); return advAdd(el, c, ev); };
+  const newAdv = ACT.newAdv;
+  ACT.newAdv = (el, c, ev) => { const r = newAdv(el, c, ev); const a = curAdv(); if (a) { a.code = genCode(); a.name = 'Nova campanha'; } return r; };
+  const levelup = ACT.levelup;
+  ACT.levelup = (el, c, ev) => {
+    if (!isAdmin() && ownChar(c) && c.level >= maxLevel(c)) { toast(`O mestre ainda não liberou o nível ${c.level + 1}.`); return false; }
+    return levelup(el, c, ev);
+  };
+  const luConfirm = ACT.luConfirm;
+  ACT.luConfirm = (el, c, ev) => {
+    if (!isAdmin() && !lvlUp.edit && c.level >= maxLevel(c)) { closeModal(); toast('Nível não liberado pelo mestre.'); return false; }
+    return luConfirm(el, c, ev);
+  };
+}

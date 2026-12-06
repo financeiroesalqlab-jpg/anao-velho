@@ -1,0 +1,424 @@
+// Núcleo da interface: estado, ícones, tooltips, dados, barra lateral e moldura do personagem.
+'use strict';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const STORE_KEY = 'forja5e_v2', OLD_KEY = 'forja5e_personagens';
+
+let S = null;
+const TABS = {};     // id -> { label, icon, render(c, d) }
+const ACT = {};      // clique:   ACT[nome](el, c, ev)  — devolver false evita salvar/redesenhar
+const CH = {};       // mudança:  CH[nome](el, c, ev)
+const LOG = [];      // histórico de rolagens (não é salvo)
+
+function loadState() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { raw = null; }
+  if (!raw) {
+    let old = [];
+    try { old = JSON.parse(localStorage.getItem(OLD_KEY)) || []; } catch { old = []; }
+    raw = { chars: old, advs: [], ui: {} };
+  }
+  S = { chars: (raw.chars || []).map(migrateChar), advs: raw.advs || [],
+    ui: Object.assign({ view: 'char', char: null, adv: null, tab: 'origem', dockTab: 'ficha', rollMode: 'normal' }, raw.ui) };
+  if (!S.chars.length) S.chars.push(blankChar());
+  if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = S.chars[0].id;
+  if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
+}
+function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+const cur = () => S.chars.find(c => c.id === S.ui.char) || S.chars[0];
+const curAdv = () => S.advs.find(a => a.id === S.ui.adv) || null;
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, 2800);
+}
+
+// ---------------------------------------------------------------- ícones
+const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 512 512" aria-hidden="true">${ICONS[name] || ICONS.person}</svg>`;
+const RACE_ICON = [['meio_elfo', 'r_meio_elfo'], ['meio_orc', 'r_meio_orc'], ['anao', 'r_anao'], ['elfo', 'r_elfo'], ['halfling', 'r_halfling'], ['draconato', 'r_draconato'],
+  ['gnomo', 'r_gnomo'], ['tiferino', 'r_tiferino'], ['tiefling', 'r_tiferino'], ['dhampir', 'r_dhampir'], ['hexblood', 'r_hexblood'], ['renascido', 'r_renascido'],
+  ['reborn', 'r_renascido'], ['linhagem', 'r_linhagem'], ['aasimar', 'r_aasimar'], ['tabaxi', 'r_tabaxi'], ['goliath', 'r_goliath'], ['golias', 'r_goliath'],
+  ['firbolg', 'r_firbolg'], ['kenku', 'r_kenku'], ['trit', 'r_tritao'], ['aarakocra', 'r_aarakocra'], ['genasi', 'r_genasi'], ['tortle', 'r_tortle'],
+  ['harengon', 'r_harengon'], ['fada', 'r_fada'], ['fairy', 'r_fada'], ['satiro', 'r_satiro'], ['coruj', 'r_coruj'], ['owlin', 'r_coruj'], ['gith', 'r_gith'],
+  ['changeling', 'r_changeling'], ['leonin', 'r_leonin'], ['loxodon', 'r_loxodon'], ['centauro', 'r_centauro'], ['minotauro', 'r_minotauro'], ['vedalken', 'r_vedalken'],
+  ['hobgoblin', 'r_hobgoblin'], ['goblin', 'r_goblin'], ['bugbear', 'r_bugbear'], ['kobold', 'r_kobold'], ['orc', 'r_orc'], ['lagarto', 'r_lagarto'], ['lizard', 'r_lagarto'],
+  ['yuan', 'r_yuan'], ['forjado', 'r_forjado'], ['warforged', 'r_forjado'], ['metamorfo', 'r_metamorfo'], ['shifter', 'r_metamorfo'], ['kalashtar', 'r_kalashtar'],
+  ['locathah', 'r_locathah'], ['humano', 'r_humano']];
+const raceIcon = id => (RACE_ICON.find(([p]) => id.includes(p)) || [0, 'r_humano'])[1];
+// retrato do personagem (imagem enviada) ou, sem imagem, o ícone da classe
+const portrait = (c, k) => (c.portrait ? `<img class="portrait" src="${esc(c.portrait)}" alt="">` : icon(k.icon || k.id));
+const srcTag = src => (src && src !== 'SRD' && src !== 'PHB' ? `<span class="src"${tip(esc(SOURCES[src] || src))}>${esc(src)}</span>` : '');
+
+// ---------------------------------------------------------------- tooltips
+let TIPS = [];
+function tip(html) { return ` data-tip="${TIPS.push(html) - 1}"`; }
+const tipBox = (title, sub, body) => `<div class="tt-title">${title}</div>${sub ? `<div class="tt-sub">${sub}</div>` : ''}${body ? `<div class="tt-body">${body}</div>` : ''}`;
+const tipText = (title, body, sub) => tip(tipBox(esc(title), sub ? esc(sub) : '', esc(body)));
+
+function spellTipHtml(s) {
+  if (!s) return '';
+  if (s.missing) return tipBox(esc(s.en), '', 'Magia ainda sem descrição no banco de dados.');
+  const lvl = s.l === 0 ? 'Truque' : `${s.l}º nível`;
+  const tags = [s.rit ? 'ritual' : '', s.conc ? 'concentração' : ''].filter(Boolean).join(' · ');
+  const classes = s.cl.split('').map(x => CLASS_CODES[x]).filter(Boolean).join(', ');
+  const fx = [];
+  if (s.dmg) fx.push(`${s.dt === 'cura' ? 'Cura' : 'Dano'}: <b>${esc(s.dmg.replace('MOD', 'mod.'))}</b>${s.dt && s.dt !== 'cura' ? ' ' + esc(s.dt) : ''}${s.scale ? ' (aumenta nos níveis 5, 11 e 17)' : ''}`);
+  if (s.save) fx.push(`Resistência de <b>${ABIL_NAME[s.save]}</b>`);
+  if (s.atk) fx.push(`Ataque mágico ${s.atk === 'dist' ? 'à distância' : 'corpo a corpo'}`);
+  return `<div class="tt-title">${esc(s.n)}</div>
+    <div class="tt-sub">${lvl} · ${esc(s.s)}${tags ? ' · ' + tags : ''}</div>
+    <div class="tt-grid"><b>Conjuração</b><span>${esc(s.t)}</span><b>Alcance</b><span>${esc(s.r)}</span><b>Componentes</b><span>${esc(s.c)}</span><b>Duração</b><span>${s.conc ? 'Concentração, ' : ''}${esc(s.d)}</span></div>
+    ${fx.length ? `<div class="tt-fx">${fx.join(' · ')}</div>` : ''}
+    <div class="tt-body">${esc(s.desc)}</div>
+    ${s.up ? `<div class="tt-up"><b>Em níveis superiores:</b> ${esc(s.up)}</div>` : ''}
+    <div class="tt-foot">${esc(s.en)} · ${esc(SOURCES[s.src] || s.src)}${classes ? '<br>' + classes : ''}</div>`;
+}
+
+// ---------------------------------------------------------------- apoio para descrições
+const firstSentence = (t, max = 130) => { const s = String(t || ''); const m = /^.*?[.!?](\s|$)/.exec(s); const out = (m ? m[0] : s).trim(); return out.length > max ? out.slice(0, max - 1).trimEnd() + '…' : out; };
+const normName = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+// procura, entre as características que o personagem já tem, a que explica um recurso ou valor de classe
+const FEATURE_ALIAS = { 'pontos de feiticaria': 'Fonte de Magia', 'magias no grimorio': 'Conjuração', 'infusoes conhecidas': 'Infundir Item', 'itens infundidos': 'Infundir Item', ataques: 'Ataque Extra', 'ataque furtivo': 'Ataque Furtivo', 'maldicoes conhecidas': 'Maldição de Sangue', 'elixires por descanso': 'Elixir Experimental' };
+const FEATURE_STOP = new Set(['dados', 'magia', 'magias', 'nivel', 'maximo', 'conhecidas', 'conhecidos', 'bonus', 'forma', 'formas', 'ataque', 'ataques']);
+function featureDesc(c, d, name) {
+  const feats = featuresUpTo(c, d.L).filter(f => !f.asi && (!f.sub || d.sc)).reverse();
+  const nm = f => normName(f.name);
+  const find = key => (key.length < 2 ? null : feats.find(x => nm(x) === key)
+    || (key.length >= 4 ? feats.find(x => nm(x).startsWith(key) || key.startsWith(nm(x))) || feats.find(x => nm(x).length > 3 && (nm(x).includes(key) || key.includes(nm(x)))) : null));
+  const raw = String(name), base = normName(raw), paren = /\((.*?)\)/.exec(raw);
+  const keys = [FEATURE_ALIAS[base] ? normName(FEATURE_ALIAS[base]) : '', base, paren ? normName(paren[1]) : ''].filter(Boolean);
+  for (const k of keys) { const f = find(k); if (f) return f.desc; }
+  // última tentativa: uma palavra marcante em comum (ex.: "Dados de Superioridade" → "Superioridade em Combate")
+  for (const w of keys.join(' ').split(' ').filter(x => x.length >= 5 && !FEATURE_STOP.has(x))) {
+    const f = feats.find(x => nm(x).split(' ').some(y => y.startsWith(w.slice(0, 7))));
+    if (f) return f.desc;
+  }
+  return '';
+}
+// guarda rolagem e texto de campos marcados com data-keep enquanto a tela é redesenhada
+function keepState() {
+  const st = $$('[data-keep]').map(el => ({ k: el.dataset.keep, top: el.scrollTop, val: el.tagName === 'INPUT' ? el.value : null, focus: document.activeElement === el }));
+  return () => st.forEach(s => {
+    const el = $(`[data-keep="${s.k}"]`);
+    if (!el) return;
+    if (s.val !== null) { if (s.val) { el.value = s.val; el.dispatchEvent(new Event('input', { bubbles: true })); } if (s.focus) el.focus(); }
+    else el.scrollTop = s.top;
+  });
+}
+
+let tipTarget = null;
+function showTip(el) {
+  const box = $('#tooltip');
+  let html = '';
+  if (el.dataset.spell) html = spellTipHtml(SPELL_N.get(el.dataset.spell) || { en: el.dataset.spell, missing: true });
+  else html = TIPS[+el.dataset.tip] || '';
+  if (!html) return hideTip();
+  box.innerHTML = html; box.hidden = false;
+  const r = el.getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight, vw = innerWidth, vh = innerHeight;
+  let x = r.right + 10, y = r.top;
+  if (x + bw > vw - 8) x = r.left - bw - 10;
+  if (x < 8) { x = Math.min(Math.max(8, r.left), vw - bw - 8); y = r.bottom + 8; if (y + bh > vh - 8) y = r.top - bh - 8; }
+  y = Math.max(8, Math.min(y, vh - bh - 8));
+  box.style.left = x + 'px'; box.style.top = y + 'px';
+}
+function hideTip() { $('#tooltip').hidden = true; tipTarget = null; }
+document.addEventListener('mouseover', ev => {
+  const el = ev.target.closest && ev.target.closest('[data-tip],[data-spell]');
+  if (el === tipTarget) return;
+  tipTarget = el;
+  if (el) showTip(el); else hideTip();
+});
+document.addEventListener('scroll', hideTip, true);
+
+// ---------------------------------------------------------------- dados
+const rollDie = d => 1 + Math.floor(Math.random() * d);
+function rollExpr(expr, opt = {}) {
+  const clean = String(expr).replace(/\s+/g, '').toLowerCase();
+  const re = /([+-]?)(\d*)d(\d+)|([+-]?)(\d+)/g;
+  let m, total = 0, nat = null, first = true, flat = 0;
+  const parts = [], dice = [];   // dice: cada dado rolado, para a animação
+  while ((m = re.exec(clean))) {
+    if (m[3]) {
+      const sign = m[1] === '-' ? -1 : 1, die = Math.min(1000, +m[3]);
+      let n = Math.min(100, +(m[2] || 1));
+      if (opt.crit && die !== 20) n *= 2;
+      let rolls = Array.from({ length: n }, () => rollDie(die)), shown = rolls.join(', ');
+      if (die === 20 && n === 1 && first && opt.adv) {
+        const r2 = rollDie(20), keep = opt.adv === 'adv' ? Math.max(rolls[0], r2) : Math.min(rolls[0], r2);
+        const dropFirst = keep !== rolls[0];
+        dice.push({ die, v: rolls[0], drop: dropFirst, sign }, { die, v: r2, drop: !dropFirst, sign });
+        shown = `${rolls[0]} e ${r2} → ${keep}`; rolls = [keep];
+      } else rolls.forEach(v => dice.push({ die, v, sign }));
+      if (die === 20 && n === 1 && first) nat = rolls[0];
+      total += sign * rolls.reduce((a, b) => a + b, 0);
+      parts.push(`${sign < 0 ? '− ' : parts.length ? '+ ' : ''}${n}d${die} [${shown}]`);
+    } else {
+      const sign = m[4] === '-' ? -1 : 1;
+      total += sign * +m[5]; flat += sign * +m[5];
+      parts.push(`${sign < 0 ? '−' : '+'} ${m[5]}`);
+    }
+    first = false;
+  }
+  return { total, detail: parts.join(' ').replace(/^\+ /, ''), nat, dice, flat };
+}
+
+function doRoll(o) {
+  const expr = String(o.expr || '').trim();
+  if (!/\d/.test(expr)) return null;
+  const isD20 = /^1?d20/i.test(expr.replace(/\s/g, ''));
+  const mode = o.adv !== undefined ? o.adv : S.ui.rollMode === 'normal' ? null : S.ui.rollMode;
+  const r = rollExpr(expr, { adv: isD20 ? mode : null, crit: o.crit });
+  const e = Object.assign({ id: uid(), time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) }, o, r,
+    { expr, adv: isD20 ? mode : null, critHit: isD20 && r.nat === 20, fumble: isD20 && r.nat === 1 });
+  if (o.dc) e.success = r.total >= +o.dc;
+  LOG.unshift(e);
+  if (LOG.length > 80) LOG.pop();
+  if (!o.silent) { showRollPop(e); renderDockLog(); }
+  return e;
+}
+
+// cada dado vira uma "ficha" com o formato do dado (d4 triângulo, d6 quadrado, d20 hexágono…)
+const dieShape = d => ([4, 6, 8, 12, 20].includes(d) ? 'd' + d : d === 10 || d === 100 ? 'd10' : 'd6');
+function diceTokens(e) {
+  const list = e.dice || [], show = list.slice(0, 14);
+  return show.map((x, i) => `<span class="dtok ${dieShape(x.die)} ${x.drop ? 'drop' : x.v === x.die ? 'max' : x.v === 1 ? 'min' : ''}" data-die="${x.die}" data-v="${x.v}" style="--i:${i}"><i>${x.v}</i></span>`).join('') +
+    (list.length > show.length ? `<span class="dmod">+${list.length - show.length} dados</span>` : '') +
+    (e.flat ? `<span class="dmod">${e.flat > 0 ? '+' : '−'} ${Math.abs(e.flat)}</span>` : '');
+}
+function rollEntryHtml(e, big) {
+  const cls = e.critHit ? 'crit' : e.fumble ? 'fumble' : e.success === false ? 'fumble' : e.success === true ? 'okroll' : '';
+  const kind = e.kind === 'dmg' ? (e.dt === 'cura' ? 'k-heal' : 'k-dmg') : '';
+  const dmgBtn = e.dmg ? `<button class="mini" data-roll="${esc(e.dmg)}" data-label="Dano — ${esc((e.label || '').replace(/^Ataque — /, ''))}" data-kind="dmg" data-dt="${esc(e.dt || '')}" data-who="${esc(e.who || '')}" ${e.critHit ? 'data-crit="1"' : ''}>${icon('clash')} ${e.critHit ? 'Dano crítico' : 'Rolar dano'} (${esc(e.dmg)})</button>` : '';
+  const mode = `${e.adv === 'adv' ? ' · vantagem' : e.adv === 'dis' ? ' · desvantagem' : ''}${e.crit ? ' · crítico (dados dobrados)' : ''}`;
+  const verdict = e.critHit ? '<em class="critline">20 natural — acerto crítico!</em>' : e.fumble ? '<em class="fumbleline">1 natural — falha crítica</em>'
+    : e.success === true ? `<em class="okline">Sucesso contra CD ${e.dc}</em>` : e.success === false ? `<em class="fumbleline">Falha contra CD ${e.dc}</em>` : '';
+  if (big) return `<div class="roll big ${kind}" data-cls="${cls}">
+    <button class="pop-x" data-act="closeRoll">✕</button>
+    <div class="roll-total"><span>${e.total}</span></div>
+    <div class="roll-info"><b>${esc(e.label || e.expr)}</b>${e.who ? `<span class="who">${esc(e.who)}</span>` : ''}
+      <div class="roll-dice">${diceTokens(e)}</div>
+      <small>${esc(e.expr)}${mode}${e.dt && e.kind === 'dmg' ? ' · ' + esc(e.dt) : ''}</small>
+      <div class="roll-after">${verdict}${dmgBtn}</div></div></div>`;
+  return `<div class="roll ${cls} ${kind}">
+    <div class="roll-total">${e.total}</div>
+    <div class="roll-info"><b>${esc(e.label || e.expr)}</b>${e.who ? `<span class="who">${esc(e.who)}</span>` : ''}
+      <small>${esc(e.expr)}${mode} → ${esc(e.detail)}${e.dt && e.kind === 'dmg' ? ' ' + esc(e.dt) : ''}</small>
+      ${verdict}${dmgBtn}</div>
+    <span class="time">${e.time}</span></div>`;
+}
+function showRollPop(e) {
+  const p = $('#rollpop');
+  p.innerHTML = rollEntryHtml(e, true);
+  p.hidden = false;
+  p.classList.remove('pop'); void p.offsetWidth; p.classList.add('pop');
+  animateRoll(p, e);
+  clearTimeout(showRollPop._t);
+  showRollPop._t = setTimeout(() => { p.hidden = true; }, e.dmg ? 11000 : 6500);
+}
+// animação: os dados "giram" trocando de número, param um a um e só então o total aparece
+function animateRoll(p, e) {
+  const card = $('.roll', p), toks = $$('.dtok', p), tot = $('.roll-total span', p);
+  const land = () => { card.classList.remove('rolling'); card.classList.add('landed'); if (card.dataset.cls) card.classList.add(card.dataset.cls); tot.textContent = e.total; toks.forEach(t => { t.firstElementChild.textContent = t.dataset.v; t.classList.add('set'); }); };
+  clearInterval(animateRoll._i);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !toks.length) return land();
+  card.classList.add('rolling');
+  const t0 = performance.now(), step = Math.min(70, 420 / toks.length), end = 380 + step * toks.length;
+  const hi = Math.max(6, Math.abs(e.total) * 2);
+  animateRoll._i = setInterval(() => {
+    const t = performance.now() - t0;
+    toks.forEach((tk, i) => {
+      if (tk.classList.contains('set')) return;
+      if (t > 300 + i * step) { tk.firstElementChild.textContent = tk.dataset.v; tk.classList.add('set'); }
+      else tk.firstElementChild.textContent = rollDie(+tk.dataset.die);
+    });
+    if (t >= end) { clearInterval(animateRoll._i); land(); } else tot.textContent = rollDie(hi);
+  }, 45);
+}
+function renderDockLog() {
+  const el = $('#dockLog');
+  if (el) el.innerHTML = LOG.length ? LOG.map(e => rollEntryHtml(e)).join('') : '<p class="muted small">Nenhuma rolagem ainda. Clique em qualquer perícia, resistência, ataque ou dado.</p>';
+  const last = $('#dockLast');
+  if (last) last.innerHTML = LOG.length ? rollEntryHtml(LOG[0]) : '';
+}
+// atributos de rolagem para qualquer elemento clicável
+const rollAttr = (expr, label, extra = {}) => ` data-roll="${esc(expr)}" data-label="${esc(label)}"` +
+  Object.entries(extra).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
+const d20 = n => '1d20' + (n > 0 ? '+' + n : n < 0 ? n : '');
+
+// ---------------------------------------------------------------- pendências do personagem
+function pending(c, d) {
+  const out = [];
+  const add = (tab, msg) => out.push({ tab, msg });
+  if (!c.bg) add('origem', 'Escolha um antecedente');
+  raceBonusSlots(c, d.rp).forEach((s, i) => { if (!s.fixed && !c.flexPicks[i]) add('origem', `Escolha onde aplicar o bônus racial de +${s.amount}`); });
+  if (d.rp.feat && !c.raceFeat) add('origem', 'Escolha o talento da raça');
+  if (c.method === 'pointbuy') { let sp = 0; for (const [a] of ABILS) sp += POINT_COST[c.base[a]] ?? 0; if (sp < 27) add('atributos', `Sobram ${27 - sp} pontos de atributo`); }
+  if (d.L >= d.k.subclassLevel && !d.sc && subclassList(d.k).length) add('classe', `Escolha ${d.k.subclassType}`);
+  d.groups.forEach(g => { if (g.picked.length < g.count) add('classe', `${g.name}: falta escolher ${g.count - g.picked.length}`); });
+  d.skillGroups.forEach(g => { if (g.picked.length < g.n) add('pericias', `Perícias (${g.label}): falta escolher ${g.n - g.picked.length}`); });
+  const nExp = d.skills.filter(s => s.exp && !d.expFixed.includes(s.id)).length;
+  if (d.expLimit > nExp) add('pericias', `Especialização: falta escolher ${d.expLimit - nExp}`);
+  if (d.spell) {
+    const st = spellCounts(c, d);
+    if (st.cantrips < d.spell.cantrips) add('magias', `Truques: falta escolher ${d.spell.cantrips - st.cantrips}`);
+    if (st.spells < d.spell.limit) add('magias', `${d.spell.limitLabel}: falta escolher ${d.spell.limit - st.spells}`);
+  }
+  for (const lv of asiLevels(d.k)) if (lv <= d.L && !c.asi[lv]) add('atributos', `Aumento de atributo do ${ordinal(lv)} nível não escolhido`);
+  return out;
+}
+
+// ---------------------------------------------------------------- barra lateral
+function renderSide() {
+  const c0 = cur();
+  $('#side').innerHTML = `
+    <div class="brand">${icon(CLOUD ? 'r_anao' : 'bat', 'brand-ic')}<div><b>${CLOUD ? 'Anão Velho' : 'Forja de Heróis'}</b><small>${CLOUD ? (isAdmin() ? 'Mestre' : 'D&amp;D 5ª edição') : '5ª edição'}</small></div></div>
+    <div class="side-scroll">
+      <h3>${icon('person')} Personagens</h3>
+      <ul class="side-list">${S.chars.map(c => {
+        const k = getClass(c), rp = raceProps(c);
+        return `<li data-act="selChar" data-id="${c.id}" class="${S.ui.view === 'char' && c === c0 ? 'active' : ''}" style="--cls:${k.color || '#d9a441'}">
+          <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${esc(rp.name)} · ${esc(k.name)} ${c.level}${ownerTag(c)}</small></span></li>`;
+      }).join('')}</ul>
+      <button class="ghost wide" data-act="newChar">+ Novo personagem</button>
+      <h3>${icon('map')} ${CLOUD ? 'Campanhas' : 'Aventuras'}</h3>
+      <ul class="side-list">${S.advs.map(a => `<li data-act="selAdv" data-id="${a.id}" class="${S.ui.view === 'adv' && S.ui.adv === a.id ? 'active' : ''}" style="--cls:#b3283a">
+        <span class="badge">${icon(a.icon || 'castle')}</span><span class="li-txt"><b>${esc(a.name)}</b><small>${a.members.length} personagem(ns)</small></span></li>`).join('')}</ul>
+      ${!CLOUD ? '<button class="ghost wide" data-act="newAdv">+ Nova aventura</button>' : isAdmin() ? '<button class="ghost wide" data-act="newAdv">+ Nova campanha</button>' : '<button class="ghost wide" data-act="joinCamp">+ Entrar numa campanha</button>'}
+    </div>
+    ${cloudFoot()}
+    <div class="side-foot">
+      <button class="ghost" data-act="importFile"${tipText('Importar', 'Carrega um personagem (.json) ou um backup completo.')}>Importar</button>
+      <button class="ghost" data-act="exportAll"${tipText('Backup', 'Salva todos os personagens e aventuras num único arquivo.')}>Backup</button>
+      <button class="ghost" data-act="rules"${tipText('Regras rápidas', 'Resumo das regras mais usadas na mesa: vantagem, ações do turno, descansos, concentração, 0 PV…')}>Regras</button>
+      <button class="ghost" data-act="about">Sobre</button>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- moldura do personagem
+let lastView = '';
+function charHeader(c, d) {
+  const k = d.k, p = c.play, pend = pending(c, d);
+  const hpPct = Math.max(0, Math.min(100, Math.round(p.hp / d.hp * 100)));
+  const sub = [d.rp.name, `${k.name} ${d.L}`, d.sc ? d.sc.name : '', d.bg ? d.bg.name : ''].filter(Boolean).map(esc).join(' · ');
+  return `<header class="hero" style="--cls:${k.color || '#d9a441'}">
+    <div class="crest${c.portrait ? ' has-img' : ''}" data-act="portraitMenu"${tipText(c.portrait ? 'Retrato' : 'Adicionar retrato', c.portrait ? 'Clique para ver maior, trocar ou remover a imagem.' : 'Clique para enviar uma imagem do personagem (JPG, PNG ou WebP). Ela é reduzida automaticamente.')}>${portrait(c, k)}<span class="crest-lvl">${d.L}</span></div>
+    <div class="hero-main"><h1>${esc(c.name || 'Sem nome')}</h1><p>${sub}</p>
+      ${pend.length ? `<button class="pend" data-act="goTab" data-tab="${pend[0].tab}"${tip(tipBox('Pendências', '', pend.map(x => '• ' + esc(x.msg)).join('<br>')))}>⚠ ${pend.length} pendência${pend.length > 1 ? 's' : ''}</button>` : '<span class="pend ok">✓ Personagem completo</span>'}
+    </div>
+    <div class="pills">
+      <div class="pill hp"${tipText('Pontos de Vida', 'Atual / máximo. Controle dano e cura na aba Em Jogo.')}>${icon('hp')}<b>${p.hp}<small>/${d.hp}</small></b><i style="width:${hpPct}%"></i></div>
+      <div class="pill"${tipText('Classe de Armadura', d.acNote)}>${icon('ac')}<b>${d.ac}</b><small>CA</small></div>
+      <div class="pill roll-pill"${rollAttr(d20(d.init), 'Iniciativa', { who: c.name })}${tipText('Iniciativa', 'Clique para rolar. Shift = vantagem, Ctrl = desvantagem.')}>${icon('init')}<b>${sgn(d.init)}</b><small>Inic.</small></div>
+      <div class="pill"${tipText('Deslocamento', fmtM(d.speed) + (d.speedNotes.length ? ' (inclui ' + d.speedNotes.join(', ') + ')' : '') + Object.entries(d.rp.speeds).map(([n, v]) => ` · ${n} ${fmtM(v)}`).join(''))}>${icon('speed')}<b>${fmtM(d.speed)}</b></div>
+      <div class="pill"${tipText('Bônus de Proficiência', 'Somado a ataques, perícias e resistências em que você é proficiente, e à CD das suas magias.')}>${icon('prof')}<b>${sgn(d.pb)}</b><small>Prof.</small></div>
+    </div>
+    <div class="hero-actions">
+      ${cloudHeroExtra(c)}
+      <button class="primary" data-act="levelup" ${c.level >= 20 ? 'disabled' : ''}>${icon('up')} ${c.level >= 20 ? 'Nível máximo' : 'Subir de nível'}</button>
+    </div>
+  </header>`;
+}
+
+function renderChar() {
+  const c = cur(), d = calc(c);
+  playState(c, d);
+  const key = c.id + '|' + S.ui.tab;
+  const old = $('#content');
+  const scroll = old && lastView === key ? old.scrollTop : 0;
+  lastView = key;
+  $('#main').innerHTML = charHeader(c, d) +
+    `<nav class="tabs">${Object.entries(TABS).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, TAB_DESC[id] || '')}>${icon(t.icon)}<span>${t.label}</span></button>`).join('')}</nav>
+     <section id="content" class="tab-${S.ui.tab}">${TABS[S.ui.tab].render(c, d)}</section>`;
+  $('#content').scrollTop = scroll;
+  return d;
+}
+
+// ---------------------------------------------------------------- painel direito (dados + ficha rápida)
+function renderDock(d) {
+  const inChar = S.ui.view === 'char';
+  const c = inChar ? cur() : null;
+  if (inChar && !d) d = calc(c);
+  const mode = S.ui.rollMode;
+  const dockTab = inChar ? S.ui.dockTab : 'log';
+  const tray = trayState();
+  $('#dock').innerHTML = `
+    <div class="dice-tray">
+      <div class="seg">
+        <button data-act="rollMode" data-mode="dis" class="${mode === 'dis' ? 'on dis' : ''}"${tipText('Desvantagem', 'Rola 2d20 e fica com o menor. Também: Ctrl + clique em qualquer rolagem.')}>Desvant.</button>
+        <button data-act="rollMode" data-mode="normal" class="${mode === 'normal' ? 'on' : ''}">Normal</button>
+        <button data-act="rollMode" data-mode="adv" class="${mode === 'adv' ? 'on adv' : ''}"${tipText('Vantagem', 'Rola 2d20 e fica com o maior. Também: Shift + clique em qualquer rolagem.')}>Vantagem</button>
+      </div>
+      <div class="dice-row">${DICE.map(n => `<button class="die${tray[n] ? ' in' : ''}" data-act="trayAdd" data-n="${n}"${tipText('d' + n, DIE_DESC[n], 'Clique: põe na bandeja · botão direito: tira')}>${icon(n === 100 ? 'd10' : 'd' + n)}<span>d${n}</span>${tray[n] ? `<em class="cnt">${tray[n]}</em>` : ''}</button>`).join('')}</div>
+      ${trayHtml(tray)}
+      <form class="expr" data-form="rollExpr"><input id="exprInput" placeholder="Ex.: 2d6+3" autocomplete="off"><button>Rolar</button></form>
+      <div id="dockLast"></div>
+    </div>
+    ${inChar ? `<div class="dock-tabs"><button data-act="dockTab" data-t="ficha" class="${dockTab === 'ficha' ? 'active' : ''}">Ficha rápida</button><button data-act="dockTab" data-t="log" class="${dockTab === 'log' ? 'active' : ''}">Histórico</button></div>` : '<div class="dock-tabs"><button class="active">Histórico de rolagens</button></div>'}
+    <div class="dock-scroll">${dockTab === 'ficha' && inChar ? quickSheet(c, d) : '<div id="dockLog"></div>'}</div>`;
+  renderDockLog();
+}
+
+// ---------------------------------------------------------------- bandeja de dados
+const DICE = [4, 6, 8, 10, 12, 20, 100];
+function trayState() {
+  const t = S.ui.tray = Object.assign({ mod: 0 }, S.ui.tray || {});
+  DICE.forEach(n => { t[n] = Math.max(0, Math.min(30, +t[n] || 0)); });
+  return t;
+}
+const trayExpr = t => {
+  const parts = DICE.slice().reverse().filter(n => t[n]).map(n => t[n] + 'd' + n);
+  if (!parts.length) return '';
+  return parts.join('+') + (t.mod ? (t.mod > 0 ? '+' : '') + t.mod : '');
+};
+function trayHtml(t) {
+  const expr = trayExpr(t);
+  return `<div class="tray${expr ? ' full' : ''}">
+    <div class="tray-dice">${expr ? DICE.filter(n => t[n]).map(n => `<button class="tray-chip" data-act="trayDel" data-n="${n}"${tipText(t[n] + 'd' + n, 'Clique para tirar um d' + n + ' da bandeja.')}>${icon(n === 100 ? 'd10' : 'd' + n)}<b>${t[n]}d${n}</b></button>`).join('') : '<span class="muted small">Clique nos dados acima para montar uma rolagem (ex.: 2d6 + 1d4).</span>'}</div>
+    <div class="tray-bar">
+      <span class="tray-mod"${tipText('Bônus fixo', 'Valor somado (ou subtraído) ao total da rolagem.')}><button class="mini" data-act="trayMod" data-v="-1">−</button><b>${t.mod >= 0 ? '+' : '−'}${Math.abs(t.mod)}</b><button class="mini" data-act="trayMod" data-v="1">+</button></span>
+      <button class="primary tray-roll" data-act="trayRoll" ${expr ? '' : 'disabled'}${expr ? tipText('Rolar ' + expr, 'Rola todos os dados da bandeja de uma vez. A bandeja continua montada para repetir.') : ''}>${icon('dice')} Rolar</button>
+      <button class="ghost mini" data-act="trayClear" ${expr || t.mod ? '' : 'disabled'}${tipText('Limpar', 'Esvazia a bandeja e zera o bônus.')}>✕</button>
+    </div></div>`;
+}
+
+function quickSheet(c, d) {
+  const who = { who: c.name };
+  return `
+    <div class="abil-grid">${ABILS.map(([a, n, s]) => `<button class="abil"${rollAttr(d20(d.md[a]), 'Teste de ' + n, who)}${tipText(n, ABIL_DESC[a], 'Clique para rolar um teste')}>
+      ${icon(a)}<small>${s}</small><b>${sgn(d.md[a])}</b><span>${d.scores[a]}</span></button>`).join('')}</div>
+    <h4>Testes de resistência</h4>
+    <ul class="mini-list">${d.saves.map(s => `<li class="${s.prof ? 'prof' : ''}"${rollAttr(d20(s.val), 'Resistência de ' + ABIL_NAME[s.a], who)}${tipText('Resistência de ' + ABIL_NAME[s.a], SAVE_DESC[s.a], s.prof ? 'proficiente' : 'sem proficiência')}>
+      <span><i class="dot ${s.prof ? 'on' : ''}"></i>${ABIL_NAME[s.a]}</span><b>${sgn(s.val)}</b></li>`).join('')}</ul>
+    <h4>Perícias <small class="muted">passiva ${d.passive}</small></h4>
+    <ul class="mini-list">${d.skills.map(s => `<li class="${s.prof ? 'prof' : ''}"${rollAttr(d20(s.val), s.name, who)}${tipText(s.name, s.desc, ABIL_NAME[s.a] + (s.exp ? ' · especialização' : s.prof ? ' · proficiente' : ''))}>
+      <span><i class="dot ${s.exp ? 'exp' : s.prof ? 'on' : ''}"></i>${s.name} <span class="muted small">${ABIL_SHORT[s.a]}</span></span><b>${sgn(s.val)}</b></li>`).join('')}</ul>`;
+}
+
+// ---------------------------------------------------------------- desenho geral
+function render() {
+  const restore = keepState();
+  TIPS = [];
+  hideTip();
+  if (S.ui.view === 'adv' && !curAdv()) S.ui.view = 'char';
+  renderSide();
+  let d = null;
+  if (S.ui.view === 'adv') renderAdventure(); else d = renderChar();
+  renderDock(d);
+  restore();
+  cloudAfterRender();
+}
+
+// ---------------------------------------------------------------- modal
+function openModal(html, wide) {
+  const body = $('#modalBody'), reopen = !$('#modal').hidden, top = body.scrollTop;
+  const restore = reopen ? keepState() : null;
+  body.innerHTML = html;
+  body.classList.toggle('wide', !!wide);
+  $('#modal').hidden = false;
+  if (restore) { restore(); body.scrollTop = top; } else body.scrollTop = 0;
+}
+function closeModal() { $('#modal').hidden = true; $('#modalBody').innerHTML = ''; if (typeof lvlUp !== 'undefined') lvlUp = null; }

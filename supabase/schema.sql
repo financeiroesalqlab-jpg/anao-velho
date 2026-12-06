@@ -1,0 +1,205 @@
+-- =====================================================================
+-- Anão Velho — banco de dados (Supabase / PostgreSQL)
+-- Rode este arquivo inteiro no SQL Editor do projeto Supabase.
+-- Pode rodar de novo sem perder dados (usa "if not exists" / "or replace").
+--
+-- Regras:
+--   * A PRIMEIRA conta criada vira mestre (admin) automaticamente.
+--   * Mestre: vê e edita tudo, cria campanhas, libera níveis.
+--   * Jogador: edita só os próprios personagens; vê as campanhas em que entrou
+--     (pelo código de convite) e os personagens dos colegas, só para leitura.
+--   * Nível: o jogador nunca grava um nível acima de max_level; só o mestre muda max_level.
+-- =====================================================================
+
+-- ---------------------------------------------------------------- tabelas
+create table if not exists public.profiles (
+  id         uuid primary key references auth.users (id) on delete cascade,
+  email      text,
+  name       text not null default '',
+  is_admin   boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.campaigns (
+  id         text primary key,
+  name       text not null default 'Nova campanha',
+  code       text not null unique,
+  data       jsonb not null default '{}'::jsonb,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.campaign_players (
+  campaign_id text not null references public.campaigns (id) on delete cascade,
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  joined_at   timestamptz not null default now(),
+  primary key (campaign_id, user_id)
+);
+
+create table if not exists public.characters (
+  id          text primary key,
+  owner       uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  campaign_id text references public.campaigns (id) on delete set null,
+  data        jsonb not null,
+  max_level   int not null default 1 check (max_level between 1 and 20),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists characters_owner_idx on public.characters (owner);
+create index if not exists characters_campaign_idx on public.characters (campaign_id);
+
+-- ---------------------------------------------------------------- funções de apoio
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_admin from public.profiles where id = auth.uid()), false);
+$$;
+
+create or replace function public.in_campaign(cid text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.campaign_players where campaign_id = cid and user_id = auth.uid());
+$$;
+
+-- cria o perfil quando alguém se cadastra; a primeira conta vira mestre
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, email, name, is_admin)
+  values (new.id, new.email, coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)),
+          not exists (select 1 from public.profiles))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- jogador não pode se promover a mestre nem trocar o e-mail do perfil
+create or replace function public.protect_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    new.is_admin := old.is_admin;
+    new.email := old.email;
+  end if;
+  return new;
+end $$;
+drop trigger if exists protect_profile on public.profiles;
+create trigger protect_profile before update on public.profiles
+  for each row execute function public.protect_profile();
+
+-- regras do personagem para quem não é mestre
+create or replace function public.protect_character() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare lvl int;
+begin
+  new.updated_at := now();
+  lvl := coalesce((new.data ->> 'level')::int, 1);
+  if public.is_admin() then
+    -- quando o mestre sobe o nível direto, o nível fica liberado para o jogador
+    new.max_level := greatest(new.max_level, least(20, lvl));
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.owner := auth.uid();
+    new.max_level := 1;
+  else
+    new.owner := old.owner;
+    new.max_level := old.max_level;
+  end if;
+  -- só pode colocar o personagem numa campanha em que entrou
+  if new.campaign_id is not null and (tg_op = 'INSERT' or new.campaign_id is distinct from old.campaign_id)
+     and not public.in_campaign(new.campaign_id) then
+    raise exception 'Você não participa desta campanha.';
+  end if;
+  if lvl > greatest(new.max_level, case when tg_op = 'UPDATE' then coalesce((old.data ->> 'level')::int, 1) else 1 end) then
+    raise exception 'Nível % ainda não liberado pelo mestre (máximo %).', lvl, new.max_level;
+  end if;
+  return new;
+end $$;
+drop trigger if exists protect_character on public.characters;
+create trigger protect_character before insert or update on public.characters
+  for each row execute function public.protect_character();
+
+create or replace function public.touch_campaign() returns trigger
+language plpgsql as $$ begin new.updated_at := now(); return new; end $$;
+drop trigger if exists touch_campaign on public.campaigns;
+create trigger touch_campaign before update on public.campaigns
+  for each row execute function public.touch_campaign();
+
+-- entrar numa campanha pelo código (e, opcionalmente, levar um personagem)
+create or replace function public.join_campaign(p_code text, p_char text default null) returns text
+language plpgsql security definer set search_path = public as $$
+declare cid text;
+begin
+  if auth.uid() is null then raise exception 'Faça login primeiro.'; end if;
+  select id into cid from public.campaigns where upper(code) = upper(trim(p_code));
+  if cid is null then raise exception 'Código de campanha não encontrado.'; end if;
+  insert into public.campaign_players (campaign_id, user_id) values (cid, auth.uid()) on conflict do nothing;
+  if p_char is not null then
+    update public.characters set campaign_id = cid where id = p_char and owner = auth.uid();
+  end if;
+  return cid;
+end $$;
+
+-- mestre libera níveis
+create or replace function public.set_max_level(p_char text, p_level int) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Só o mestre libera níveis.'; end if;
+  update public.characters set max_level = greatest(1, least(20, p_level)) where id = p_char;
+end $$;
+
+-- ---------------------------------------------------------------- segurança por linha (RLS)
+alter table public.profiles enable row level security;
+alter table public.campaigns enable row level security;
+alter table public.campaign_players enable row level security;
+alter table public.characters enable row level security;
+
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select to authenticated
+  using (id = auth.uid() or public.is_admin()
+         or exists (select 1 from public.campaign_players a join public.campaign_players b using (campaign_id)
+                    where a.user_id = auth.uid() and b.user_id = profiles.id));
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update on public.profiles for update to authenticated
+  using (id = auth.uid() or public.is_admin()) with check (id = auth.uid() or public.is_admin());
+
+drop policy if exists campaigns_select on public.campaigns;
+create policy campaigns_select on public.campaigns for select to authenticated
+  using (public.is_admin() or public.in_campaign(id));
+drop policy if exists campaigns_admin on public.campaigns;
+create policy campaigns_admin on public.campaigns for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists players_select on public.campaign_players;
+create policy players_select on public.campaign_players for select to authenticated
+  using (user_id = auth.uid() or public.is_admin() or public.in_campaign(campaign_id));
+drop policy if exists players_delete on public.campaign_players;
+create policy players_delete on public.campaign_players for delete to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+drop policy if exists players_admin_insert on public.campaign_players;
+create policy players_admin_insert on public.campaign_players for insert to authenticated
+  with check (public.is_admin());
+
+drop policy if exists chars_select on public.characters;
+create policy chars_select on public.characters for select to authenticated
+  using (owner = auth.uid() or public.is_admin()
+         or (campaign_id is not null and public.in_campaign(campaign_id)));
+drop policy if exists chars_insert on public.characters;
+create policy chars_insert on public.characters for insert to authenticated
+  with check (owner = auth.uid() or public.is_admin());
+drop policy if exists chars_update on public.characters;
+create policy chars_update on public.characters for update to authenticated
+  using (owner = auth.uid() or public.is_admin());
+drop policy if exists chars_delete on public.characters;
+create policy chars_delete on public.characters for delete to authenticated
+  using (owner = auth.uid() or public.is_admin());
+
+grant execute on function public.join_campaign(text, text) to authenticated;
+grant execute on function public.set_max_level(text, int) to authenticated;
+
+-- ---------------------------------------------------------------- tempo real (mudanças aparecem na hora)
+do $$ begin
+  begin alter publication supabase_realtime add table public.characters; exception when others then null; end;
+  begin alter publication supabase_realtime add table public.campaigns; exception when others then null; end;
+end $$;
