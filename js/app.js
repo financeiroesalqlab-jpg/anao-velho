@@ -118,6 +118,7 @@ Object.assign(ACT, {
   about() {
     openModal(`<h2>${icon('bat')} Forja de Heróis 5e</h2>
       <p>Criador e gerenciador de fichas para a 5ª edição do maior RPG do mundo, feito para uso pessoal na sua mesa. Aplicativo de fã, não oficial.</p>
+      <p class="muted small">Versão ${APP_VERSION}</p>
       <div class="section"><h4>Conteúdo</h4><p>${SPELLS.length} magias · ${RACES.length} raças · ${CLASSES.length} classes · ${Object.values(SUBCLASSES).reduce((n, l) => n + l.length, 0)} subclasses · ${BACKGROUNDS.length} antecedentes · ${FEATS.length} talentos.</p>
         <p class="muted small">As descrições são resumos das regras, escritos para consulta rápida. Em caso de dúvida, vale o texto do livro.</p></div>
       <div class="section"><h4>Créditos</h4>

@@ -1,5 +1,6 @@
 // Núcleo da interface: estado, ícones, tooltips, dados, barra lateral e moldura do personagem.
 'use strict';
+const APP_VERSION = '2.9.2';   // atualizar junto com package.json
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -316,7 +317,8 @@ function renderSide() {
       <button class="ghost" data-act="exportAll"${tipText('Backup', 'Salva todos os personagens e aventuras num único arquivo.')}>Backup</button>
       <button class="ghost" data-act="rules"${tipText('Regras rápidas', 'Resumo das regras mais usadas na mesa: vantagem, ações do turno, descansos, concentração, 0 PV…')}>Regras</button>
       <button class="ghost" data-act="about">Sobre</button>
-    </div>`;
+    </div>
+    <p class="side-ver">versão ${APP_VERSION}</p>`;
 }
 
 // ---------------------------------------------------------------- moldura do personagem

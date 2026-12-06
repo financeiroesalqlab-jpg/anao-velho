@@ -1282,3 +1282,5 @@ body.map-full .map-inner { flex: none; margin: auto; }
 
 /* rolagem por cima das janelas (ex.: PV ao subir de nível) */
 #rollpop { z-index: 1100; }
+
+.side-ver { margin: 4px 12px 10px; text-align: center; font-size: 11px; color: var(--dim); }
