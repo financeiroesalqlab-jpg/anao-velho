@@ -254,6 +254,8 @@ function renderDockLog() {
   if (el) el.innerHTML = LOG.length ? LOG.map(e => rollEntryHtml(e)).join('') : '<p class="muted small">Nenhuma rolagem ainda. Clique em qualquer perícia, resistência, ataque ou dado.</p>';
   const last = $('#dockLast');
   if (last) last.innerHTML = LOG.length ? rollEntryHtml(LOG[0]) : '';
+  const cnt = $('#dockCnt');
+  if (cnt) cnt.textContent = LOG.length || '';
 }
 // atributos de rolagem para qualquer elemento clicável
 const rollAttr = (expr, label, extra = {}) => ` data-roll="${esc(expr)}" data-label="${esc(label)}"` +
@@ -290,7 +292,7 @@ function renderSide() {
   const charLi = c => {
     const k = getClass(c), rp = raceProps(c);
     return `<li data-act="selChar" data-id="${c.id}" class="${S.ui.view === 'char' && c === c0 ? 'active' : ''}${c.npc ? ' npc' : ''}" style="--cls:${k.color || '#d9a441'}">
-          <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${esc(rp.name)} · ${esc(k.name)} ${c.level}${c.npc ? '' : ownerTag(c)}</small></span></li>`;
+          <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${peekOnly(c) ? (c.npc ? 'NPC' : 'Jogador' + ownerTag(c)) : `${esc(rp.name)} · ${esc(k.name)} ${c.level}${c.npc ? '' : ownerTag(c)}`}</small></span></li>`;
   };
   const pcs = S.chars.filter(c => !c.npc), npcs = S.chars.filter(c => c.npc);
   $('#side').innerHTML = `
@@ -384,6 +386,14 @@ function markNeeds(pend) {
 
 function renderChar() {
   const c = cur(), d = calc(c);
+  if (peekOnly(c)) {   // ficha de outro jogador: só nome e imagem (o resto é do mestre)
+    lastView = c.id + '|peek';
+    $('#main').innerHTML = `<div class="card peek-card">${tokHtml(tokOf(c), { cls: 'xl' })}
+      <p class="muted">${c.npc ? 'Personagem do mestre.' : `Personagem de ${esc(profName(Cloud.meta[c.id].owner))}.`} A ficha completa fica só com o mestre.</p>
+      ${S.chars.some(x => ownChar(x)) ? `<button class="primary" data-act="selChar" data-id="${(S.chars.find(x => ownChar(x) && !x.npc) || S.chars.find(ownChar)).id}">${icon('back')} Voltar para a minha ficha</button>` : ''}</div>`;
+    $('#main').scrollTop = 0;
+    return d;
+  }
   playState(c, d);
   const pend = pending(c, d), pc = t => pend.filter(p => p.tab === t).length;
   const key = c.id + '|' + S.ui.tab;
@@ -408,7 +418,6 @@ function renderDock(d) {
   const c = inChar ? cur() : null;
   if (inChar && !d) d = calc(c);
   const mode = S.ui.rollMode;
-  const dockTab = inChar ? S.ui.dockTab : 'log';
   const tray = trayState();
   $('#dock').innerHTML = `
     <div class="dice-tray">
@@ -423,8 +432,8 @@ function renderDock(d) {
       ${CLOUD && (isAdmin() || S.chars.some(x => ownChar(x) && (Cloud.meta[x.id] || {}).campaign_id)) ? `<div class="dock-secret">${rollToggle()}</div>` : ''}
       <div id="dockLast"></div>
     </div>
-    ${inChar ? `<div class="dock-tabs"><button data-act="dockTab" data-t="ficha" class="${dockTab === 'ficha' ? 'active' : ''}">Ficha rápida</button><button data-act="dockTab" data-t="log" class="${dockTab === 'log' ? 'active' : ''}">Histórico</button></div>` : '<div class="dock-tabs"><button class="active">Histórico de rolagens</button></div>'}
-    <div class="dock-scroll">${dockTab === 'ficha' && inChar ? quickSheet(c, d) : '<div id="dockLog"></div>'}</div>`;
+    ${inChar && !c.draft && !peekOnly(c) ? quickSheet(c, d) : ''}
+    <details class="dock-hist" id="dockHist"${S.ui.dockLogOpen || !inChar ? ' open' : ''}><summary>${icon('dice')} Histórico de rolagens <em id="dockCnt">${LOG.length || ''}</em></summary><div id="dockLog"></div></details>`;
   renderDockLog();
 }
 
@@ -453,13 +462,26 @@ function trayHtml(t) {
 
 function quickSheet(c, d) {
   const who = { who: c.name };
+  const atkRow = (name, hit, dmg, dt, extra = '') => `<li class="qa"><span class="qa-n">${name}</span><span class="qa-b">
+    ${hit !== null ? `<button class="rollbtn"${rollAttr(d20(hit), 'Ataque — ' + extra.label, { who: c.name, dmg: dmg || '', dt: dt || '', kind: 'atk' })}>${icon('d20')} ${sgn(hit)}</button>` : ''}
+    ${dmg ? `<button class="rollbtn ${dt === 'cura' ? 'heal' : 'dmg'}"${rollAttr(dmg, (dt === 'cura' ? 'Cura — ' : 'Dano — ') + extra.label, { who: c.name, dt: dt || '', kind: 'dmg' })}>${esc(dmg)}</button>` : ''}${extra.tag || ''}</span></li>`;
+  const weapons = d.attacks.map(a => atkRow(`<b>${esc(a.name)}</b><small class="muted">${esc(a.dt)}</small>`, a.hit, a.dmg, a.dt, { label: a.name })).join('');
+  const rs = typeof readySpells === 'function' ? readySpells(c, d) : { rows: [] };
+  const spells = rs.rows.map(({ s }) => {
+    const dmg = spellDamage(s, d.L, rs.cm);
+    if (!s.atk && !dmg && !s.save) return '';
+    return atkRow(`<b data-spell="${esc(s.n)}">${esc(s.n)}</b><small class="muted">${s.l === 0 ? 'truque' : s.l + 'º nível'}</small>`, s.atk ? rs.atk : null, dmg, s.dt, { label: s.n, tag: s.save ? `<span class="tag">${ABIL_SHORT[s.save]} CD ${rs.dc}</span>` : '' });
+  }).join('');
   return `
+    ${weapons ? `<h4 class="dock-h">${icon('clash')} Ataques</h4><ul class="qa-list">${weapons}</ul>` : ''}
+    ${spells ? `<h4 class="dock-h">${icon('spells')} Magias <small class="muted">CD ${rs.dc} · ataque ${sgn(rs.atk)}</small></h4><ul class="qa-list">${spells}</ul>` : ''}
+    <h4 class="dock-h">${icon('d20')} Testes de atributo</h4>
     <div class="abil-grid">${ABILS.map(([a, n, s]) => `<button class="abil"${rollAttr(d20(d.md[a]), 'Teste de ' + n, who)}${tipText(n, ABIL_DESC[a], 'Clique para rolar um teste')}>
       ${icon(a)}<small>${s}</small><b>${sgn(d.md[a])}</b><span>${d.scores[a]}</span></button>`).join('')}</div>
-    <h4>Testes de resistência</h4>
+    <h4 class="dock-h">${icon('shield')} Testes de resistência</h4>
     <ul class="mini-list">${d.saves.map(s => `<li class="${s.prof ? 'prof' : ''}"${rollAttr(d20(s.val), 'Resistência de ' + ABIL_NAME[s.a], who)}${tipText('Resistência de ' + ABIL_NAME[s.a], SAVE_DESC[s.a], s.prof ? 'proficiente' : 'sem proficiência')}>
       <span><i class="dot ${s.prof ? 'on' : ''}"></i>${ABIL_NAME[s.a]}</span><b>${sgn(s.val)}<i class="roll-ic">${icon('d20')}</i></b></li>`).join('')}</ul>
-    <h4>Perícias <small class="muted">passiva ${d.passive}</small></h4>
+    <h4 class="dock-h">${icon('skills')} Perícias <small class="muted">passiva ${d.passive}</small></h4>
     <ul class="mini-list">${d.skills.map(s => `<li class="${s.prof ? 'prof' : ''}"${rollAttr(d20(s.val), s.name, who)}${tipText(s.name, s.desc, ABIL_NAME[s.a] + (s.exp ? ' · especialização' : s.prof ? ' · proficiente' : ''))}>
       <span><i class="dot ${s.exp ? 'exp' : s.prof ? 'on' : ''}"></i>${s.name} <span class="muted small">${ABIL_SHORT[s.a]}</span></span><b>${sgn(s.val)}<i class="roll-ic">${icon('d20')}</i></b></li>`).join('')}</ul>`;
 }
@@ -472,7 +494,7 @@ function renderTopbar() {
   if (!el) return;
   const adv = S.ui.view === 'adv' ? curAdv() : null, c = adv ? null : cur();
   const title = adv ? adv.name : (c.name || 'Sem nome');
-  const sub = adv ? (CLOUD ? 'Campanha' : 'Aventura') : `${raceProps(c).name} · ${getClass(c).name} ${c.level}`;
+  const sub = adv ? (CLOUD ? 'Campanha' : 'Aventura') : peekOnly(c) ? 'Ficha de outro jogador' : `${raceProps(c).name} · ${getClass(c).name} ${c.level}`;
   const k = c ? getClass(c) : null;
   el.innerHTML = `<button class="tb-btn tb-menu" data-act="drawer" data-d="side" aria-label="Personagens e campanhas">${icon('person')}<span>Fichas</span></button>
     <div class="tb-title" data-act="drawer" data-d="side">${c ? `<span class="badge${c.portrait ? ' has-img' : ''}" style="--cls:${k.color || '#d9a441'}">${portrait(c, k)}</span>` : `<span class="badge${adv.image ? ' has-img' : ''}" style="--cls:#b3283a">${advPic(adv)}</span>`}

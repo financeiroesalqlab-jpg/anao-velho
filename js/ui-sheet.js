@@ -134,7 +134,7 @@ function pips(max, used, act, extra = '') {
   for (let i = 0; i < max; i++) h += `<button class="pip ${i < max - used ? 'full' : ''}" data-act="${act}" data-i="${i}" ${extra}></button>`;
   return h;
 }
-function playSpellList(c, d) {
+function readySpells(c, d) {
   const sp = d.spell, rows = [];
   const add = (s, tag) => { if (s && !s.missing && !rows.some(r => r.s === s)) rows.push({ s, tag }); };
   c.cantrips.forEach(n => add(SPELL_N.get(n)));
@@ -145,8 +145,11 @@ function playSpellList(c, d) {
   Object.entries(c.arcanum || {}).forEach(([lv, n]) => { if (n && sp && sp.arcanum.includes(+lv)) add(SPELL_N.get(n), 'arcana'); });
   (c.extraSpells || []).forEach(n => add(SPELL_N.get(n), 'extra'));
   rows.sort((a, b) => a.s.l - b.s.l || a.s.n.localeCompare(b.s.n, 'pt'));
+  return { rows, atk: sp ? sp.atk : d.pb + d.md.car, dc: sp ? sp.dc : 8 + d.pb + d.md.car, cm: sp ? sp.mod : d.md.car };
+}
+function playSpellList(c, d) {
+  const { rows, atk, dc, cm } = readySpells(c, d);
   if (!rows.length) return '';
-  const atk = sp ? sp.atk : d.pb + d.md.car, dc = sp ? sp.dc : 8 + d.pb + d.md.car, cm = sp ? sp.mod : d.md.car;
   return `<div class="card"><h2>${icon('spells')} Magias prontas <small class="muted">CD ${dc} · ataque ${sgn(atk)}</small></h2>
     <table class="atk-table"><tr><th>Magia</th><th class="c">Nível</th><th class="c">Rolar</th><th>Resumo</th><th></th></tr>
     ${rows.map(({ s, tag }) => { const dmg = spellDamage(s, d.L, cm); return `<tr>

@@ -11,6 +11,7 @@ const Cloud = { sb: null, user: null, profile: null, profiles: {}, players: [], 
 
 const isAdmin = () => !CLOUD || !!(Cloud.profile && Cloud.profile.is_admin);
 const ownChar = c => !CLOUD || !c || !Cloud.meta[c.id] || Cloud.meta[c.id].owner === Cloud.user.id;
+const peekOnly = c => CLOUD && !isAdmin() && !!c && !ownChar(c);   // jogador olhando a ficha de outro: só nome e imagem
 const maxLevel = c => (!CLOUD || isAdmin() ? 20 : Math.max((Cloud.meta[c.id] || {}).max_level || 1, 1));
 const profName = id => { const p = Cloud.profiles[id]; return p ? (p.name || p.email || 'jogador') : 'jogador'; };
 
@@ -574,7 +575,7 @@ function docsCard(a) {
   const partName = id => { const p = (a.parts || []).find(x => x.id === id); return p ? p.name : ''; };
   const row = d => {
     const pdf = d.mime === 'application/pdf';
-    return `<div class="doc-row"><button class="doc-main" data-act="docOpen" data-id="${d.id}"${tipText(d.name, pdf ? 'Abre o PDF numa nova aba.' : 'Abre a imagem.')}>${icon(pdf ? 'scroll' : 'card')}<span class="li-txt"><b>${esc(d.name)}</b><small>${pdf ? 'PDF' : 'Imagem'} · ${fmtSize(d.size)}${d.part_id && partName(d.part_id) ? ' · ' + esc(partName(d.part_id)) : ''}</small></span></button>
+    return `<div class="doc-row"><button class="doc-main" data-act="docOpen" data-id="${d.id}"${tipText(d.name, pdf ? 'Abre o PDF.' : 'Abre a imagem.')}>${icon(pdf ? 'scroll' : 'card')}<span class="li-txt"><b>${esc(d.name)}</b><small>${pdf ? 'PDF' : 'Imagem'} · ${fmtSize(d.size)}${d.part_id && partName(d.part_id) ? ' · ' + esc(partName(d.part_id)) : ''}</small></span></button>
       ${adm ? `<button class="vis-btn ${d.visibility}" data-act="docShare" data-id="${d.id}"${tipText('Quem vê', 'Clique para liberar para todos da campanha, para jogadores específicos, ou ocultar.')}>${icon(d.visibility === 'none' ? 'lock' : 'eye')} ${esc(docVis(d))}</button>
         <button class="mini danger" data-act="docDel" data-id="${d.id}" aria-label="Excluir documento">✕</button>` : ''}</div>`;
   };
@@ -624,6 +625,7 @@ async function uploadDocs(files, a) {
   if (n) toast(`${n} documento(s) enviado(s). Estão ocultos: clique em "Oculto" para liberar.`);
   render();
 }
+const docOpen = {};
 async function docUrl(d) {
   const { data, error } = await Cloud.sb.storage.from('docs').createSignedUrl(d.path, 3600);
   if (error || !data) return null;
@@ -636,13 +638,27 @@ Object.assign(ACT, {
     const d = Cloud.docs.find(x => x.id === el.dataset.id);
     if (!d) return false;
     const pdf = d.mime === 'application/pdf';
-    const w = pdf ? window.open('', '_blank') : null;   // abre já (evita bloqueio de pop-up) e depois aponta para o arquivo
+    const inApp = pdf && navigator.pdfViewerEnabled;   // navegador mostra PDF dentro da página (computador, iPhone); no Android abre fora
+    const w = pdf && !inApp ? window.open('', '_blank') : null;   // abre já (evita bloqueio de pop-up) e depois aponta para o arquivo
+    if (inApp) openModal(`<h2>${icon('scroll')} ${esc(d.name)}</h2><p class="muted">Carregando o PDF…</p>`, true);
     (async () => {
       const url = await docUrl(d);
       if (!url) {
         if (w) w.close();
+        if (inApp) closeModal();
         Cloud.docs = Cloud.docs.filter(x => x !== d); render();
         return toast('Este documento não está mais disponível.');
+      }
+      if (inApp) {
+        try {
+          const b = await (await fetch(url)).blob();
+          if (docOpen.blob) URL.revokeObjectURL(docOpen.blob);
+          docOpen.blob = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
+          if ($('#modal').hidden) return;
+          openModal(`<h2>${icon('scroll')} ${esc(d.name)}</h2><iframe class="pdf-frame" src="${docOpen.blob}" title="${esc(d.name)}"></iframe>
+            <div class="foot"><a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener">Abrir em nova aba</a><button class="primary" data-act="closeModal">Fechar</button></div>`, true);
+        } catch { closeModal(); window.open(url, '_blank'); }
+        return;
       }
       if (pdf) { if (w) w.location = url; else location.href = url; return; }
       openModal(`<h2>${icon('card')} ${esc(d.name)}</h2><div class="doc-view"><img src="${esc(url)}" alt=""></div>
@@ -658,12 +674,12 @@ Object.assign(ACT, {
       <form data-form="docSave" data-id="${d.id}" class="doc-share">
         <label>Nome do documento</label><input name="name" value="${esc(d.name)}" maxlength="120">
         <label>Capítulo ou local (opcional)</label><select name="part"><option value="">—</option>${(a.parts || []).map(p => `<option value="${p.id}" ${p.id === d.part_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+        <label>Quem pode ver</label>
         <div class="vis-opts">
-          <label class="inline"><input type="radio" name="vis" value="none" ${d.visibility === 'none' ? 'checked' : ''}> ${icon('lock')} Oculto (só você vê)</label>
-          <label class="inline"><input type="radio" name="vis" value="all" ${d.visibility === 'all' ? 'checked' : ''}> ${icon('party')} Todos da campanha</label>
-          <label class="inline"><input type="radio" name="vis" value="some" ${d.visibility === 'some' ? 'checked' : ''}> ${icon('person')} Só estes jogadores:</label>
-          <div class="vis-players">${pl.length ? pl.map(id => `<label class="inline"><input type="checkbox" name="who" value="${id}" ${d.allowed.includes(id) ? 'checked' : ''}> ${esc(profName(id))}</label>`).join('') : '<span class="muted small">Nenhum jogador entrou nesta campanha ainda.</span>'}</div>
+          ${[['none', 'lock', 'Só eu', 'Fica escondido dos jogadores.'], ['all', 'party', 'Todos da campanha', 'Todos os jogadores veem.'], ['some', 'person', 'Alguns jogadores', 'Escolha quem vê, logo abaixo.']].map(([v, ic, t, s]) =>
+            `<label class="vis-card ${v}"><input type="radio" name="vis" value="${v}" ${d.visibility === v ? 'checked' : ''}><span class="vis-ic">${icon(ic)}</span><span class="vis-t"><b>${t}</b><small>${s}</small></span></label>`).join('')}
         </div>
+        <div class="vis-players">${pl.length ? pl.map(id => `<label class="vis-chip"><input type="checkbox" name="who" value="${id}" ${d.allowed.includes(id) ? 'checked' : ''}><span>${icon('person')} ${esc(profName(id))}</span></label>`).join('') : '<span class="muted small">Nenhum jogador entrou nesta campanha ainda.</span>'}</div>
         <div class="foot"><button type="button" class="ghost" data-act="closeModal">Cancelar</button><button class="primary">Salvar</button></div>
       </form>`);
     return false;

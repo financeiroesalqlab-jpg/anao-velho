@@ -122,6 +122,10 @@ const hpCtl = (kind, id) => `<span class="hpctl"><input type="number" min="0" pl
 function memberCard(a, c, test) {
   const adm = isAdmin(), d = calc(c); playState(c, d);
   const mine = adm || ownChar(c), inGroup = a.members.includes(c.id), t = memberTest(d, test), who = { who: c.name };
+  if (!mine) {   // personagem de outro jogador: só nome e imagem
+    return `<div class="mcard peek" style="--cls:${d.k.color || '#d9a441'}"><div class="mc-head">${tokHtml(tokOf(c), { noName: true, cls: 'md' })}
+      <div class="mc-name"><b>${esc(c.name || 'Sem nome')}</b>${c.npc ? '<small>NPC</small>' : ''}</div>${!inGroup ? '<span class="tag sub">em cena</span>' : ''}</div></div>`;
+  }
   const conds = c.play.cond.filter(n => n !== 'Concentrando');
   return `<div class="mcard${c.play.hp <= 0 ? ' down' : ''}" style="--cls:${d.k.color || '#d9a441'}">
     <div class="mc-head">${tokHtml(tokOf(c), { noName: true, cls: 'md', attr: ` data-act="selChar" data-id="${c.id}"` })}
@@ -165,7 +169,8 @@ function initCard(a) {
     const turn = cb.active && i === cb.turn, mine = c && !adm && ownChar(c);
     let hp = '';
     if (adm) { const d = c ? calc(c) : null; hp = (c ? hpBar(c.play.hp, d.hp) : hpBar(n.hp, n.hpMax)) + hpCtl(o.kind, o.id); }
-    else if (c && !c.npc) { const d = calc(c); playState(c, d); hp = hpBar(c.play.hp, d.hp) + (mine ? hpCtl('c', c.id) : ''); }
+    else if (mine) { const d = calc(c); playState(c, d); hp = hpBar(c.play.hp, d.hp) + hpCtl('c', c.id); }
+    else if (c && !c.npc) hp = '';   // vida de outro jogador: só o mestre vê
     else { const s = HP_STATE[o.st || 'ok']; hp = `<span class="tag ${s[1]}">${s[0]}</span>`; }
     const ac = adm ? (c ? calc(c).ac : n.ac) : null;
     return `<div class="ord-row ini${turn ? ' turn' : ''}${o.st === 'down' ? ' down' : ''}${mine ? ' mine' : ''}">

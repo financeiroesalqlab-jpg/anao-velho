@@ -45,7 +45,10 @@ Object.assign(ACT, {
     if (!S.chars.length) S.chars.push(newDraft());
     S.ui.char = S.chars[0].id;
   },
-  goTab(el) { S.ui.view = 'char'; S.ui.tab = el.dataset.tab; },
+  goTab(el) {
+    S.ui.view = 'char'; S.ui.tab = el.dataset.tab;
+    if (el.closest('#bottombar') && peekOnly(cur())) { const own = S.chars.find(x => ownChar(x) && !x.npc) || S.chars.find(ownChar); if (own) S.ui.char = own.id; }   // barra de baixo volta para a própria ficha
+  },
   pendToggle() { S.ui.pendOpen = !S.ui.pendOpen; render(); return false; },
   // vai para a aba da pendência, rola até o quadro e pisca o destaque
   goPend(el) {

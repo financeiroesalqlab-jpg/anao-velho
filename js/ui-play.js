@@ -212,7 +212,7 @@ function mapCard(a) {
       ${tool.mode === 'tok' ? `<select data-ch="mapTokPick">${mapTokChoices(a)}</select>` : ''}
       <p class="muted small">${hint}</p></div>` : ''}
     <div class="map-stage${adm ? ' edit mode-' + tool.mode : ''}" data-keep="map-stage">
-      <div class="map-inner${z < 2 ? ' z1' : ''}" data-map="${m.id}" style="width:${z * 100}%">
+      <div class="map-inner${z < 2 ? ' z1' : ''}" data-map="${m.id}" style="--z:${z};${MAP_AR[src] ? `--ar:${MAP_AR[src]}` : ''}">
         ${src ? `<img class="map-img" src="${esc(src)}" alt="" draggable="false">` : `<div class="map-wait">${m.doc ? 'Carregando o mapa…' : 'Imagem indisponível'}</div>`}
         ${marks.map(k => `<button class="map-mark${k.shown ? '' : ' hid'}" style="left:${k.x}%;top:${k.y}%" data-mk="${k.id}">${icon('map')}<span>${esc(k.name)}</span></button>`).join('')}
         ${toks.map((t, i) => tokHtml(t, { cls: 'map-tok' + (i % 2 ? ' up' : ''), short: true, style: `left:${t.x}%;top:${t.y}%`, attr: ` data-tk="${esc(t.id)}" title="${esc(t.name)}"` })).join('')}
@@ -224,13 +224,57 @@ function mapCard(a) {
   </div>`;
 }
 
+// proporção de cada imagem de mapa: em 100% o mapa inteiro cabe na tela (também os compridos)
+const MAP_AR = {};
+document.addEventListener('load', ev => {
+  const img = ev.target;
+  if (!img.classList || !img.classList.contains('map-img') || !img.naturalHeight) return;
+  const ar = Math.round(img.naturalWidth / img.naturalHeight * 1000) / 1000;
+  MAP_AR[img.getAttribute('src')] = ar;
+  const inner = img.closest('.map-inner');
+  if (inner) inner.style.setProperty('--ar', ar);
+}, true);
+// pinça com dois dedos para dar zoom no mapa (celular)
+const PINCH = { g: null };
+const pinchDist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+document.addEventListener('touchstart', ev => {
+  const st = ev.target.closest && ev.target.closest('.map-stage');
+  if (!st || ev.touches.length !== 2) return;
+  mapDrag = null;
+  const inner = $('.map-inner', st), r = st.getBoundingClientRect(), t = ev.touches;
+  const mid = { x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top };
+  const z0 = Math.max(1, Math.min(4, S.ui.mapZoom || 1));
+  PINCH.g = { st, inner, z0, z: z0, d0: pinchDist(t), mid, cx: (st.scrollLeft + mid.x) / inner.offsetWidth, cy: (st.scrollTop + mid.y) / inner.offsetHeight };
+}, { capture: true, passive: true });
+document.addEventListener('touchmove', ev => {
+  const g = PINCH.g;
+  if (!g || ev.touches.length < 2) return;
+  ev.preventDefault();
+  g.z = Math.max(1, Math.min(4, g.z0 * pinchDist(ev.touches) / g.d0));
+  g.inner.style.setProperty('--z', g.z);
+  g.inner.classList.toggle('z1', g.z < 2);
+  g.st.scrollLeft = g.cx * g.inner.offsetWidth - g.mid.x;
+  g.st.scrollTop = g.cy * g.inner.offsetHeight - g.mid.y;
+  const lb = $('.map-zoom b', g.st.parentNode);
+  if (lb) lb.textContent = Math.round(g.z * 100) + '%';
+}, { capture: true, passive: false });
+const pinchEnd = ev => {
+  const g = PINCH.g;
+  if (!g || ev.touches.length >= 2) return;
+  PINCH.g = null; mapDrag = null;
+  S.ui.mapZoom = Math.round(g.z * 10) / 10;
+  save(); render();
+};
+document.addEventListener('touchend', pinchEnd, true);
+document.addEventListener('touchcancel', pinchEnd, true);
+
 // arrastar e tocar no mapa
 let mapDrag = null;
 const mapPct = (inner, ev) => { const r = inner.getBoundingClientRect(); return { x: Math.max(0, Math.min(100, (ev.clientX - r.left) / r.width * 100)), y: Math.max(0, Math.min(100, (ev.clientY - r.top) / r.height * 100)) }; };
 const round1 = v => Math.round(v * 10) / 10;
 document.addEventListener('pointerdown', ev => {
   const inner = ev.target.closest && ev.target.closest('.map-inner');
-  if (!inner || ev.button > 0) return;
+  if (!inner || ev.button > 0 || PINCH.g || (mapDrag && ev.pointerType === 'touch')) { mapDrag = null; return; }   // segundo dedo = pinça
   const item = ev.target.closest('[data-mk],[data-tk]');
   mapDrag = { inner, item, x0: ev.clientX, y0: ev.clientY, moved: false };
   if (item && isAdmin() && mapTool().mode === 'move') { try { item.setPointerCapture(ev.pointerId); } catch { /* ok */ } ev.preventDefault(); }
@@ -243,6 +287,7 @@ document.addEventListener('pointermove', ev => {
   const p = mapPct(g.inner, ev);
   g.item.style.left = p.x + '%'; g.item.style.top = p.y + '%';
 });
+document.addEventListener('pointercancel', () => { mapDrag = null; });
 document.addEventListener('pointerup', ev => {
   const g = mapDrag; mapDrag = null;
   if (!g) return;
@@ -260,10 +305,11 @@ document.addEventListener('pointerup', ev => {
 });
 function placeToks(m, list, p) {   // vários marcadores em volta de um ponto
   m.toks = m.toks || [];
-  const per = Math.min(4, list.length), dx = 6.5, dy = 11;
+  const per = Math.min(4, list.length), rows = Math.ceil(list.length / per), dx = 6.5, dy = 11;
+  const under = p.name !== undefined ? 6 : 0;   // num local marcado, o grupo fica logo abaixo do alfinete; num toque, centrado onde tocou
   list.forEach((t, i) => {
     const row = Math.floor(i / per), col = i % per, inRow = Math.min(per, list.length - row * per);
-    const pos = { x: round1(Math.max(1, Math.min(99, p.x + (col - (inRow - 1) / 2) * dx))), y: round1(Math.max(1, Math.min(99, p.y + 6 + row * dy))) };
+    const pos = { x: round1(Math.max(1, Math.min(99, p.x + (col - (inRow - 1) / 2) * dx))), y: round1(Math.max(1, Math.min(99, p.y + under + (row - (under ? 0 : (rows - 1) / 2)) * dy))) };
     const old = m.toks.find(x => x.id === t.id);
     if (old) Object.assign(old, t, pos); else m.toks.push(Object.assign({}, t, pos));
   });
@@ -504,6 +550,9 @@ document.addEventListener('input', ev => {
   else if (ds.mtext) { const m = mapsOf(a).find(x => x.id === ds.mid); if (m) { m[ds.mtext] = el.value; save(); } }
 });
 
+// histórico de rolagens no painel de dados: lembra se está aberto
+document.addEventListener('toggle', ev => { if (ev.target.id === 'dockHist' && S.ui.view === 'char' && S.ui.dockLogOpen !== ev.target.open) { S.ui.dockLogOpen = ev.target.open; save(); } }, true);
+
 // no celular (sem mouse) não existe "passar o mouse": tocar no nome de uma magia abre a descrição
 const touchUI = () => matchMedia('(hover: none), (max-width: 860px)').matches;
 document.addEventListener('click', ev => {
@@ -520,12 +569,12 @@ document.addEventListener('click', ev => {
 function renderBottombar() {
   let el = $('#bottombar');
   if (!el) { el = document.createElement('nav'); el.id = 'bottombar'; el.className = 'bottombar'; document.body.appendChild(el); }
-  const inAdv = S.ui.view === 'adv', c = cur();
+  const inAdv = S.ui.view === 'adv', peek = peekOnly(cur()), c = peek ? (S.chars.find(x => ownChar(x) && !x.npc) || cur()) : cur();
   const m = CLOUD && typeof Cloud !== 'undefined' && Cloud.meta[c.id];
   const camp = (m && S.advs.find(a => a.id === m.campaign_id)) || S.advs.find(a => a.members.includes(c.id)) || S.advs[0];
   const caster = !!calc(c).spell || (c.cantrips || []).length > 0;
   const btn = (on, attrs, ic, label, dot) => `<button class="${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span>${label}</span>${dot ? `<em class="tab-dot">${dot}</em>` : ''}</button>`;
-  const tab = t => !inAdv && S.ui.tab === t;
+  const tab = t => !inAdv && !peek && S.ui.tab === t;
   const req = camp && CLOUD && !isAdmin() ? reqMine(camp).length : 0;
   const first = c.draft && !inAdv
     ? btn(draftSteps(calc(c)).includes(S.ui.tab), 'data-act="goTab" data-tab="origem"', 'scroll', 'Criação')
