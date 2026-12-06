@@ -111,10 +111,8 @@ Sem `js/config.js` preenchido, o navegador usa o modo local.
 
 Atualizado em 06/12/2026 (versão 2.3.0 — responsivo testado em 375×812, 768×1024, 1024×768 e 1400×900, sem elementos vazando da tela em nenhuma aba).
 
-- **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (privado, branch `main`).
-- **GitHub Pages:** ainda NÃO ativado — o plano gratuito só permite Pages em repositório público.
-  Opções: tornar o repositório público (o site estático fica público de qualquer jeito) ou hospedar em Netlify/Vercel/Cloudflare Pages a partir do repositório privado.
-  URL prevista no Pages: https://financeiroesalqlab-jpg.github.io/anao-velho/
+- **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (público desde 06/12/2026, autorizado pelo usuário; branch `main`).
+- **Site no ar:** https://financeiroesalqlab-jpg.github.io/anao-velho/ (GitHub Pages, publica sozinho a cada push na `main`, leva ~1 min).
 - **Supabase:** projeto "anao-velho" (ref `iptemigorbqukkdjuauw`, região us-east-1, plano grátis). Schema aplicado em 06/12/2026 (4 tabelas com RLS, 11 políticas, 4 gatilhos, tempo real em characters/campaigns). Chave usada: publishable (`js/config.js`). Auth: cadastro aberto, confirmação de e-mail ligada, Site URL = URL do GitHub Pages, Redirect URLs = Pages/** e http://localhost:5178/** (teste local). Nenhuma conta criada ainda: a primeira vira mestre.
 - **Desktop 2.2.0:** empacotado em `dist\v2.2.0\Forja de Herois 5e-win32-x64\` (o app estava aberto e travou a pasta padrão).
   O atalho da Área de Trabalho ainda abre a 2.1.0 em `dist\Forja de Herois 5e-win32-x64\`; com o app fechado, `npm run build` atualiza a pasta padrão.
