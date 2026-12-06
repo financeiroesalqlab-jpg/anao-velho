@@ -88,7 +88,8 @@ Object.assign(ACT, {
   trayClear() { S.ui.tray = { mod: 0 }; save(); renderDock(); return false; },
   trayRoll() {
     const t = trayState(), expr = trayExpr(t);
-    if (expr) doRoll({ expr, label: 'Bandeja de dados', who: S.ui.view === 'char' ? cur().name : '' });
+    const e = expr ? doRoll({ expr, label: 'Bandeja de dados', who: S.ui.view === 'char' ? cur().name : '' }) : null;
+    if (e && typeof cloudLogRoll === 'function') cloudLogRoll(e, {});
     return false;
   },
   // retrato do personagem
@@ -140,6 +141,7 @@ document.addEventListener('click', ev => {
     const e = doRoll({ expr: ds.roll, label: ds.label, who: ds.who || '', kind: ds.kind, dmg: ds.dmg, dt: ds.dt, crit: ds.crit === '1', dc: +ds.dc || 0,
       adv: ev.shiftKey ? 'adv' : ev.ctrlKey || ev.altKey ? 'dis' : undefined });
     rollEl.classList.remove('rolled'); void rollEl.offsetWidth; rollEl.classList.add('rolled');
+    if (e && typeof cloudLogRoll === 'function') cloudLogRoll(e, ds);
     if (e && ds.kind === 'conc' && S.ui.view === 'char') {   // teste de concentração: se falhar, a magia termina
       const p = cur().play;
       p.concDC = 0;

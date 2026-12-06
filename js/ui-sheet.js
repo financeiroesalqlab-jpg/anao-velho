@@ -155,7 +155,7 @@ function playSpellList(c, d) {
       <td class="c nowrap">${s.atk ? `<button class="rollbtn"${rollAttr(d20(atk), 'Ataque — ' + s.n, { who: c.name, dmg: dmg || '', dt: s.dt || '', kind: 'atk' })}>${icon('d20')} ${sgn(atk)}</button>` : ''}
         ${dmg ? `<button class="rollbtn ${s.dt === 'cura' ? 'heal' : 'dmg'}"${rollAttr(dmg, (s.dt === 'cura' ? 'Cura — ' : 'Dano — ') + s.n, { who: c.name, dt: s.dt || '', kind: 'dmg' })}>${esc(dmg)}</button>` : ''}
         ${s.save ? `<span class="tag"${tipText('Resistência', `O alvo faz resistência de ${ABIL_NAME[s.save]} contra CD ${dc}.`)}>${ABIL_SHORT[s.save]} ${dc}</span>` : ''}</td>
-      <td class="small muted">${esc(s.t)} · ${esc(s.r)}</td>
+      <td class="small muted">${esc(s.t)} · ${esc(s.r)}<span class="sp-sum">${esc(firstSentence(s.desc, 150))}</span></td>
       <td class="r">${s.l > 0 ? `<button class="mini" data-act="cast" data-n="${esc(s.n)}"${tipText('Conjurar', 'Gasta um espaço de magia do menor nível disponível.')}>Conjurar</button>` : ''}</td></tr>`; }).join('')}
     </table></div>`;
 }

@@ -294,3 +294,64 @@ create policy docs_obj_delete on storage.objects for delete to authenticated
 do $$ begin
   begin alter publication supabase_realtime add table public.documents; exception when others then null; end;
 end $$;
+
+-- =====================================================================
+-- v2.7 — rolagens da campanha e dados só do mestre
+-- =====================================================================
+
+-- O que é só do mestre (anotações, notas dos capítulos, diário oculto, mapas e locais ocultos,
+-- CD dos pedidos de teste) fica aqui, fora da tabela campaigns que os jogadores leem.
+create table if not exists public.campaign_secrets (
+  campaign_id text primary key references public.campaigns (id) on delete cascade,
+  data        jsonb not null default '{}'::jsonb,
+  updated_at  timestamptz not null default now()
+);
+alter table public.campaign_secrets enable row level security;
+drop policy if exists secrets_admin on public.campaign_secrets;
+create policy secrets_admin on public.campaign_secrets for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.campaign_secrets to authenticated;
+
+-- rolagens feitas no site, por campanha; "secret" = só o mestre (e quem rolou) vê
+create table if not exists public.rolls (
+  id          uuid primary key default gen_random_uuid(),
+  campaign_id text not null references public.campaigns (id) on delete cascade,
+  user_id     uuid not null default auth.uid(),
+  char_id     text,
+  who         text not null default '',
+  label       text not null default '',
+  expr        text not null default '',
+  total       int  not null default 0,
+  nat         int,
+  detail      text not null default '',
+  secret      boolean not null default false,
+  req         text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists rolls_campaign_idx on public.rolls (campaign_id, created_at desc);
+alter table public.rolls enable row level security;
+drop policy if exists rolls_select on public.rolls;
+create policy rolls_select on public.rolls for select to authenticated
+  using (public.is_admin() or user_id = auth.uid() or (public.in_campaign(campaign_id) and not secret));
+drop policy if exists rolls_insert on public.rolls;
+create policy rolls_insert on public.rolls for insert to authenticated
+  with check (user_id = auth.uid() and (public.is_admin() or public.in_campaign(campaign_id)));
+drop policy if exists rolls_delete on public.rolls;
+create policy rolls_delete on public.rolls for delete to authenticated
+  using (public.is_admin());
+grant select, insert, delete on public.rolls to authenticated;
+
+-- guarda só as 300 rolagens mais recentes de cada campanha
+create or replace function public.trim_rolls() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.rolls where id in (
+    select id from public.rolls where campaign_id = new.campaign_id order by created_at desc offset 300);
+  return null;
+end $$;
+drop trigger if exists rolls_trim on public.rolls;
+create trigger rolls_trim after insert on public.rolls for each row execute function public.trim_rolls();
+
+do $$ begin
+  begin alter publication supabase_realtime add table public.rolls; exception when others then null; end;
+end $$;

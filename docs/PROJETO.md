@@ -43,6 +43,20 @@ Descrições são **resumos escritos de memória** (não o texto dos livros). Ca
 - **Celular e tablet:** abaixo de 1100 px aparece uma barra superior com "Fichas" (lista de personagens/campanhas) e "Dados" (bandeja e ficha rápida), que abrem como gavetas; o painel de dados vira gaveta à direita. Abaixo de 860 px a lista lateral também vira gaveta, a página inteira rola, as abas ficam grudadas no topo e roláveis na horizontal. Abaixo de 600 px: cabeçalho compacto, campos em uma coluna, botões com área de toque maior, grupo da aventura em cartões, janela de rolagem na largura da tela. Dicas: um toque mostra, tocar fora esconde.
 - **Site**: cadastro **sem confirmação por e-mail** (a conta é criada e já entra; decisão do usuário em 06/12/2026), login, campanhas separadas, mestre (admin) vê e edita tudo, jogador vê só os próprios personagens e as campanhas em que entrou. **Só o mestre libera subida de nível.**
 
+### Mesa de jogo (v2.7)
+
+- **Campanha em abas:** Mesa (cena, pedido de teste, painel do mestre, iniciativa, monstros), Mapa, História (capítulos/locais, diário, documentos, anotações do mestre) e Rolagens.
+- **Marcadores** (`tokHtml`, `tokOf`): círculo com retrato e nome, na cor da classe (monstros com borda dupla, NPC com anel roxo). Usados na cena, iniciativa, painel, pedidos, rolagens e mapa.
+- **Alvo do mestre:** "Grupo", "Em cena" ou "Grupo + cena" — vale para o teste em grupo, a iniciativa e os descansos. A cena aceita qualquer ficha (jogador ou NPC).
+- **Divisões (capítulo/local):** botões "Em cena" (põe todos dali em cena), "Iniciativa" (rola e insere na ordem) e "Mapa" (põe os marcadores no local ligado à divisão).
+- **Iniciativa para os jogadores:** veem a ordem, a vez e a rodada; monstros e NPCs aparecem só com estado (Ileso, Ferido, Muito ferido, Caído). Cada item guarda `o.t` (marcador) e `o.st` (estado), atualizados pelo mestre (`syncCombat`). Jogador recebe aviso "É a sua vez".
+- **Pedido de teste (site):** `a.req = {id, test, label, dc, showDc, targets}`; o jogador vê janela/faixa com o botão de rolar já com o bônus; o resultado volta em tempo real com ✓/✗ contra a CD (a CD fica escondida se "Mostrar a CD" estiver desligado).
+- **Rolagens da campanha (site):** toda rolagem feita numa ficha da campanha (ou na tela da campanha) vai para a tabela `rolls`. Jogador pode ligar "Rolagem secreta" (só o mestre vê); as do mestre são secretas por padrão. O banco guarda as 300 últimas por campanha.
+- **Diário:** `a.journal = [{id, at, title, part, text, shared}]`; entrada começa só do mestre, o cadeado libera para os jogadores.
+- **Mapas:** `a.maps = [{id, at, name, img|doc, shown, marks:[{id,name,part,x,y,shown}], toks:[{...marcador, x, y}]}]` (x/y em %). Mestre: "+ Local", "+ Marcador", "Grupo aqui", arrastar para mover, tocar para editar, zoom. No site a imagem vai para Documentos e é liberada junto com o mapa. Jogadores só olham.
+- **Privacidade (site):** `advSplit`/`advMerge` em cloud.js separam o que é só do mestre — anotações da aventura e das divisões, diário oculto, mapas e locais ocultos, CD de pedido escondida — na tabela `campaign_secrets` (só o mestre lê). A tabela `campaigns`, que os jogadores leem, fica só com o público.
+- **Celular:** barra fixa embaixo (Em jogo, Perícias, Magias/Ataques, Campanha, Dados); tabelas de ataques e magias viram cartões; tocar no nome de uma magia abre a descrição; resumo de uma linha em cada magia pronta; folha "Ficha" em 3 colunas.
+
 ## Estrutura de arquivos
 
 ```
@@ -56,7 +70,8 @@ js/ui-build.js        abas de criação (Origem, Classe, Atributos, Perícias, E
 js/ui-sheet.js        abas Magias, Traços, Progressão, Em Jogo, Ficha
 js/ui-levelup.js      assistente de subida de nível
 js/ui-adv.js          tela de aventura/campanha
-js/cloud.js           modo site: login, sincronização com Supabase, permissões (mestre x jogador)
+js/cloud.js           modo site: login, sincronização com Supabase, permissões (mestre x jogador), dados só do mestre, rolagens da campanha
+js/ui-play.js         mesa de jogo: marcadores, alvo (grupo/em cena), pedidos de teste, rolagens, diário, mapas, barra de baixo do celular
 js/config.js          URL e chave pública (anon) do Supabase — vazio = só modo local
 js/vendor/supabase.js biblioteca supabase-js (UMD), servida localmente por causa da CSP
 supabase/schema.sql   tabelas, regras de segurança (RLS) e gatilhos do banco
@@ -136,6 +151,7 @@ No SQL Editor não há usuário logado, e o gatilho `protect_character` deixa pa
 - **2.1.0** — descrições em quase tudo, nova animação dos dados, seletores em chips, concentração, bestiário, descanso em grupo, regras rápidas.
 - **2.2.0** — bandeja de dados, retrato do personagem, modo site "Anão Velho" (login, campanhas, permissões).
 - **2.3.0** — site otimizado para celular e tablet (barra superior, gavetas, abas roláveis, grupo em cartões).
+- **2.7.0** — mesa de jogo: marcadores de personagem, alvo "em cena", divisões para cena/iniciativa/mapa, pedidos de teste, rolagens da campanha em tempo real, iniciativa visível aos jogadores, painel do mestre em cartões, diário, mapas com locais e marcadores, dados só do mestre separados no banco; otimização para celular (barra de baixo, tabelas em cartões, descrição de magia por toque).
 - **2.6.1** — ícone do site (favicon, ícone de tela inicial e `manifest.webmanifest`, gerados por `tools/make-favicon.js` a partir do anão de `js/data/icons.js`) e ícone de dado nas perícias e testes de resistência roláveis.
 - **2.6.0** — documentos da campanha com liberação por jogador, NPCs em cena para os jogadores, descrição pública do NPC, edição pelo SQL Editor (para o Claude criar conteúdo a pedido).
 - **2.5.0** — fichas de NPC separadas, botão de excluir ficha visível, capítulos e locais na campanha.
@@ -148,12 +164,11 @@ No SQL Editor não há usuário logado, e o gatilho `protect_character` deixa pa
 - Conferir descrições dos livros menos comuns e os valores dos monstros (escritos de memória).
 - Site: edição simultânea da mesma ficha por duas pessoas — vale a última gravação.
 - E-mails do Supabase grátis: **2 por hora** (limite travado). Para mais, configurar SMTP próprio (ex.: Resend ou Brevo, ambos têm plano grátis) em *Authentication → Emails → SMTP Settings*, ou desligar "Confirm email".
-- Ideia: botões com IA (dicas do personagem, "o que muda no próximo nível"). Avaliado em 06/12/2026: dá para usar modelos grátis (Gemini Flash/Flash-Lite pelo AI Studio, Groq, OpenRouter `:free`) por uma Supabase Edge Function com a chave como segredo do Supabase (nunca no site), com limite por usuário. Os planos grátis têm cotas pequenas que mudam sem aviso e podem usar os textos para treino. "O que muda no próximo nível" e resumos de magia saem dos dados do app, sem IA. Aguardando decisão do usuário.
-- Ideias de jogo apresentadas em 06/12/2026, aguardando decisão: grupo/teste/iniciativa/descanso para quem está "em cena"; "adicionar todos do local" à cena ou à iniciativa; rolagens dos jogadores visíveis para o mestre (histórico da campanha); mestre pede um teste e os jogadores rolam; iniciativa e turno visíveis para os jogadores; mestre vê PV e condições do grupo; diário/anotações compartilhadas por capítulo; mapa/imagem com marcadores.
+- IA na ficha: avaliada em 06/12/2026 (modelos grátis via Supabase Edge Function); o usuário decidiu **não implementar**.
 
 ## Estado atual
 
-Atualizado em 06/12/2026 (versão 2.6.1 — favicon e ícone de dado nas perícias testados localmente; jogador já rolava as próprias perícias no site, porque a rolagem não passa pelo bloqueio de permissões. Antes, 2.6.0 — banco v2.6 aplicado no Supabase e conferido: bucket `docs` privado, 2 regras em documents, 4 no armazenamento, tempo real; criação de NPC pelo SQL Editor testada sem gravar. Já existe 1 conta (a do mestre). Telas de documentos e cena testadas com Supabase simulado, como mestre e como jogador. Antes, 2.5.0 — NPCs, excluir ficha e capítulos/locais testados no desktop e no celular; antes, 2.4.0 — imagem da campanha, descrição das magias, pendências clicáveis e "Criar ficha" testados no desktop 1400×900 e no celular 375×812; site publicado).
+Atualizado em 06/12/2026 (versão 2.7.0 — banco v2.7 aplicado e conferido no Supabase: tabelas campaign_secrets e rolls, 4 regras, gatilho de limpeza, tempo real em rolls. Testado com Supabase simulado em duas abas (mestre no computador, jogador no celular 375 px): separação dos dados do mestre, pedido de teste ida e volta, aviso de vez, mapa, diário, iniciativa do jogador; e no modo local. Antes, 2.6.1 — favicon e ícone de dado nas perícias testados localmente; jogador já rolava as próprias perícias no site, porque a rolagem não passa pelo bloqueio de permissões. Antes, 2.6.0 — banco v2.6 aplicado no Supabase e conferido: bucket `docs` privado, 2 regras em documents, 4 no armazenamento, tempo real; criação de NPC pelo SQL Editor testada sem gravar. Já existe 1 conta (a do mestre). Telas de documentos e cena testadas com Supabase simulado, como mestre e como jogador. Antes, 2.5.0 — NPCs, excluir ficha e capítulos/locais testados no desktop e no celular; antes, 2.4.0 — imagem da campanha, descrição das magias, pendências clicáveis e "Criar ficha" testados no desktop 1400×900 e no celular 375×812; site publicado).
 
 - **Repositório:** https://github.com/financeiroesalqlab-jpg/anao-velho (público desde 06/12/2026, autorizado pelo usuário; branch `main`).
 - **Site no ar:** https://financeiroesalqlab-jpg.github.io/anao-velho/ (GitHub Pages, publica sozinho a cada push na `main`, leva ~1 min).

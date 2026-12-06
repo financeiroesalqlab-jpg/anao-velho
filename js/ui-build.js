@@ -434,5 +434,5 @@ Object.assign(CH, {
 });
 const FORM = {
   addItem(form, c) { const name = form.item.value.trim(); if (!name) return false; c.inventory.push({ name, qty: Math.max(1, +form.qty.value || 1) }); },
-  rollExpr(form) { const v = $('#exprInput').value.trim(); if (v) doRoll({ expr: v, label: 'Rolagem livre', who: S.ui.view === 'char' ? cur().name : '' }); return false; }
+  rollExpr(form) { const v = $('#exprInput').value.trim(); const e = v ? doRoll({ expr: v, label: 'Rolagem livre', who: S.ui.view === 'char' ? cur().name : '' }) : null; if (e && typeof cloudLogRoll === 'function') cloudLogRoll(e, {}); return false; }
 };

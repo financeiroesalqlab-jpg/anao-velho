@@ -385,7 +385,7 @@ function renderChar() {
   const old = scroller();
   const scroll = old && lastView === key ? old.scrollTop : 0;
   lastView = key;
-  $('#main').innerHTML = charHeader(c, d) + pendPanel(pend) +
+  $('#main').innerHTML = charHeader(c, d) + playBanner(c) + pendPanel(pend) +
     `<nav class="tabs">${Object.entries(TABS).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, (TAB_DESC[id] || '') + (pc(id) ? ` — ${pc(id)} pendência(s) aqui.` : ''))}>${icon(t.icon)}<span>${t.label}</span>${pc(id) ? `<em class="tab-dot">${pc(id)}</em>` : ''}</button>`).join('')}</nav>
      <section id="content" class="tab-${S.ui.tab}">${TABS[S.ui.tab].render(c, d)}${draftBar(c, d, pend)}</section>`;
   markNeeds(pend);
@@ -414,6 +414,7 @@ function renderDock(d) {
       <div class="dice-row">${DICE.map(n => `<button class="die${tray[n] ? ' in' : ''}" data-act="trayAdd" data-n="${n}"${tipText('d' + n, DIE_DESC[n], 'Clique: põe na bandeja · botão direito: tira')}>${icon(n === 100 ? 'd10' : 'd' + n)}<span>d${n}</span>${tray[n] ? `<em class="cnt">${tray[n]}</em>` : ''}</button>`).join('')}</div>
       ${trayHtml(tray)}
       <form class="expr" data-form="rollExpr"><input id="exprInput" placeholder="Ex.: 2d6+3" autocomplete="off"><button>Rolar</button></form>
+      ${CLOUD && (isAdmin() || S.chars.some(x => ownChar(x) && (Cloud.meta[x.id] || {}).campaign_id)) ? `<div class="dock-secret">${rollToggle()}</div>` : ''}
       <div id="dockLast"></div>
     </div>
     ${inChar ? `<div class="dock-tabs"><button data-act="dockTab" data-t="ficha" class="${dockTab === 'ficha' ? 'active' : ''}">Ficha rápida</button><button data-act="dockTab" data-t="log" class="${dockTab === 'log' ? 'active' : ''}">Histórico</button></div>` : '<div class="dock-tabs"><button class="active">Histórico de rolagens</button></div>'}
@@ -479,6 +480,7 @@ function render() {
   hideTip();
   renderTopbar();
   if (S.ui.view === 'adv' && !curAdv()) S.ui.view = 'char';
+  if (typeof renderBottombar === 'function') renderBottombar();
   renderSide();
   let d = null;
   if (S.ui.view === 'adv') renderAdventure(); else d = renderChar();

@@ -5,7 +5,8 @@
 const CFG = window.ANAO_CONFIG || {};
 const CLOUD = !!(CFG.url && CFG.key && window.supabase && window.supabase.createClient) && !/Electron/i.test(navigator.userAgent);
 const UI_KEY = 'anaovelho_ui';
-const Cloud = { sb: null, user: null, profile: null, profiles: {}, players: [], meta: {}, synced: { c: {}, a: {} }, docs: [], docsOk: true,
+const Cloud = { sb: null, user: null, profile: null, profiles: {}, players: [], meta: {}, synced: { c: {}, a: {}, s: {} }, docs: [], docsOk: true,
+  secrets: {}, secOk: false, rolls: [], rollsOk: false,
   timer: null, pushing: false, again: false, started: false, status: '' };
 
 const isAdmin = () => !CLOUD || !!(Cloud.profile && Cloud.profile.is_admin);
@@ -20,6 +21,31 @@ function stable(v) {
   return JSON.stringify(v === undefined ? null : v);
 }
 const advPayload = a => { const { id, name, code, members, ...data } = a; return data; };
+// separa o que os jogadores podem ler (campaigns) do que é só do mestre (campaign_secrets)
+function advSplit(a) {
+  const pub = JSON.parse(JSON.stringify(advPayload(a)));
+  if (!Cloud.secOk) return { pub, sec: null };
+  const sec = { notes: pub.notes || '', partNotes: {}, journal: [], maps: [], marks: {}, reqDc: null };
+  pub.notes = '';
+  pub.parts = (pub.parts || []).map(p => { if (p.notes) sec.partNotes[p.id] = p.notes; return Object.assign({}, p, { notes: '' }); });
+  const jr = pub.journal || [];
+  sec.journal = jr.filter(j => !j.shared); pub.journal = jr.filter(j => j.shared);
+  const maps = pub.maps || [];
+  sec.maps = maps.filter(m => !m.shown);
+  pub.maps = maps.filter(m => m.shown).map(m => { const hid = (m.marks || []).filter(k => !k.shown); if (hid.length) sec.marks[m.id] = hid; return Object.assign({}, m, { marks: (m.marks || []).filter(k => k.shown) }); });
+  if (pub.req) { sec.reqDc = pub.req.dc || 0; if (!pub.req.showDc) pub.req.dc = 0; }
+  return { pub, sec };
+}
+function advMerge(a, sec) {
+  if (!sec) return a;
+  if (sec.notes) a.notes = sec.notes;
+  (a.parts || []).forEach(p => { if (sec.partNotes && sec.partNotes[p.id]) p.notes = sec.partNotes[p.id]; });
+  a.journal = (a.journal || []).concat(sec.journal || []).sort((x, y) => x.at - y.at);
+  a.maps = (a.maps || []).concat(sec.maps || []).sort((x, y) => x.at - y.at);
+  a.maps.forEach(m => { const hid = (sec.marks || {})[m.id]; if (hid) m.marks = (m.marks || []).concat(hid); });
+  if (a.req && sec.reqDc) a.req.dc = sec.reqDc;
+  return a;
+}
 const genCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 
 const AUTH_ERR = [
@@ -164,10 +190,19 @@ async function cloudLoad() {
     sb.from('campaign_players').select('*')
   ]);
   for (const r of [pr, ch, ca, pl]) if (r.error) throw r.error;
+  Cloud.secrets = {}; Cloud.secOk = false;
+  if ((pr.data.find(p => p.id === Cloud.user.id) || {}).is_admin) {
+    const se = await sb.from('campaign_secrets').select('*');
+    Cloud.secOk = !se.error;
+    if (!se.error) se.data.forEach(r => { Cloud.secrets[r.campaign_id] = r.data; });
+  }
+  const ro = await sb.from('rolls').select('*').order('created_at', { ascending: false }).limit(300);
+  Cloud.rollsOk = !ro.error;
+  Cloud.rolls = ro.error ? [] : ro.data;
   Cloud.profiles = Object.fromEntries(pr.data.map(p => [p.id, p]));
   Cloud.profile = Cloud.profiles[Cloud.user.id] || { id: Cloud.user.id, email: Cloud.user.email, name: Cloud.user.email, is_admin: false };
   Cloud.players = pl.data;
-  Cloud.meta = {}; Cloud.synced = { c: {}, a: {} };
+  Cloud.meta = {}; Cloud.synced = { c: {}, a: {}, s: {} };
   const chars = ch.data.map(r => rowToChar(r));
   const advs = ca.data.map(r => rowToAdv(r, chars));
   let ui = {};
@@ -186,9 +221,11 @@ function rowToChar(r) {
   return c;
 }
 function rowToAdv(r, chars) {
-  const a = Object.assign(blankAdv(), r.data || {}, { id: r.id, name: r.name, code: r.code });
+  const a = Object.assign(blankAdv(), JSON.parse(JSON.stringify(r.data || {})), { id: r.id, name: r.name, code: r.code });
+  advMerge(a, Cloud.secrets[r.id]);
   a.members = (chars || S.chars).filter(c => (Cloud.meta[c.id] || {}).campaign_id === r.id).map(c => c.id);
-  Cloud.synced.a[r.id] = stable({ name: a.name, code: a.code, data: advPayload(a) });
+  Cloud.synced.a[r.id] = stable({ name: r.name, code: r.code, data: r.data || {} });
+  if (Cloud.secOk) Cloud.synced.s[r.id] = stable(Cloud.secrets[r.id] || null);
   return a;
 }
 const refreshMembers = () => S.advs.forEach(a => { a.members = S.chars.filter(c => (Cloud.meta[c.id] || {}).campaign_id === a.id).map(c => c.id); });
@@ -215,15 +252,21 @@ async function cloudPush() {
   try {
     // 1) campanhas (só o mestre)
     if (adm) {
-      const rows = [];
+      const rows = [], secs = [];
       for (const a of S.advs) {
         if (!a.code) a.code = genCode();
-        const snap = stable({ name: a.name, code: a.code, data: advPayload(a) });
-        if (Cloud.synced.a[a.id] !== snap) rows.push({ row: { id: a.id, name: a.name, code: a.code, data: advPayload(a) }, snap });
+        const { pub, sec } = advSplit(a);
+        const snap = stable({ name: a.name, code: a.code, data: pub });
+        if (Cloud.synced.a[a.id] !== snap) rows.push({ row: { id: a.id, name: a.name, code: a.code, data: pub }, snap });
+        if (sec && Cloud.synced.s[a.id] !== stable(sec)) secs.push({ row: { campaign_id: a.id, data: sec, updated_at: new Date().toISOString() }, sec });
       }
       if (rows.length) {
         const { error } = await sb.from('campaigns').upsert(rows.map(x => x.row));
         if (error) errors.push(error); else rows.forEach(x => { Cloud.synced.a[x.row.id] = x.snap; });
+      }
+      if (secs.length) {
+        const { error } = await sb.from('campaign_secrets').upsert(secs.map(x => x.row));
+        if (error) errors.push(error); else secs.forEach(x => { Cloud.secrets[x.row.campaign_id] = x.sec; Cloud.synced.s[x.row.campaign_id] = stable(x.sec); });
       }
     }
     // 2) personagens
@@ -287,6 +330,7 @@ function cloudSubscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'characters' }, onRemoteChar)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'campaigns' }, onRemoteCamp)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'documents' }, onRemoteDoc)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'rolls' }, onRemoteRoll)
     .subscribe();
 }
 function softRender() {
@@ -333,18 +377,36 @@ function onRemoteCamp(p) {
   if (Cloud.synced.a[r.id] === snap) return;
   const a = rowToAdv(r);
   const i = S.advs.findIndex(x => x.id === r.id);
-  const prevAt = i >= 0 && S.advs[i].scene ? S.advs[i].scene.at || 0 : 0;
+  const prev = i >= 0 ? S.advs[i] : null;
+  const prevAt = prev && prev.scene ? prev.scene.at || 0 : 0, prevReq = prev && prev.req ? prev.req.id : '';
+  const turnKey = x => { const cb = x && x.combat; return cb && cb.active && cb.order[cb.turn] ? cb.round + '|' + cb.turn + '|' + cb.order[cb.turn].id : ''; };
+  const prevTurn = turnKey(prev);
   if (i >= 0) S.advs[i] = a; else S.advs.push(a);
-  // jogador: o mestre colocou NPCs em cena → aparece na tela
-  if (!isAdmin() && a.scene && a.scene.items && a.scene.items.length && (a.scene.at || 0) > prevAt) {
-    if ($('#modal').hidden) showSceneModal(a); else toast('O mestre está mostrando NPCs na campanha ' + a.name + '.');
+  if (!isAdmin()) {
+    let shown = false;
+    // pedido de teste para um personagem meu
+    if (a.req && a.req.id !== prevReq && reqMine(a).length) {
+      if ($('#modal').hidden) { reqModal(a); shown = true; } else toast('O mestre pede um teste: ' + a.req.label);
+      if (navigator.vibrate) navigator.vibrate(120);
+    }
+    // o mestre colocou personagens em cena → aparece na tela
+    if (!shown && a.scene && a.scene.items && a.scene.items.length && (a.scene.at || 0) > prevAt) {
+      if ($('#modal').hidden) showSceneModal(a); else toast('O mestre está mostrando personagens na campanha ' + a.name + '.');
+    }
+    // é a vez de um personagem meu
+    const tk = turnKey(a), o = tk && a.combat.order[a.combat.turn];
+    if (tk && tk !== prevTurn && o.kind === 'c' && S.chars.some(c => c.id === o.id && ownChar(c))) {
+      toast(`É a sua vez, ${o.t ? o.t.name : 'aventureiro'}!`);
+      if (navigator.vibrate) navigator.vibrate([90, 60, 90]);
+    }
   }
   softRender();
 }
 
 // ---------------------------------------------------------------- permissões na interface
 const READ_OK = new Set(['selChar', 'selAdv', 'goTab', 'dockTab', 'rollMode', 'trayAdd', 'trayDel', 'trayMod', 'trayClear', 'trayRoll', 'closeRoll', 'rules', 'about',
-  'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle', 'partToggle', 'docOpen', 'sceneGo']);
+  'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle', 'partToggle', 'docOpen', 'sceneGo',
+  'advTab', 'sceneInfo', 'rollSecret', 'mapSel', 'mapZoom', 'mapInfo', 'drawer', 'spellOpen', 'goTab']);
 function cloudBlocks(act, el) {
   if (!CLOUD || isAdmin() || READ_OK.has(act)) return false;
   if (S.ui.view === 'adv' || /^adv|Adv$/.test(act)) {
@@ -360,7 +422,7 @@ function cloudAfterRender() {
   if (isAdmin()) return;
   const ro = S.ui.view === 'adv' || !ownChar(cur());
   if (ro) $$('#main input, #main select, #main textarea').forEach(el => {
-    if (el.dataset.filter || el.dataset.ch === 'advTest' || el.closest('.hpctl')) return;
+    if (el.dataset.filter || el.dataset.free || el.dataset.ch === 'advTest' || el.closest('.hpctl')) return;
     el.disabled = true;
   });
   if (S.ui.view === 'char') {
@@ -643,4 +705,35 @@ if (CLOUD) {
   // ao abrir uma campanha, recarrega a lista de documentos (pega liberações e ocultações recentes)
   const selAdv = ACT.selAdv;
   ACT.selAdv = (el, c, ev) => { const r = selAdv(el, c, ev); loadDocs().then(() => { if (S.ui.view === 'adv') softRender(); }); return r; };
+}
+
+
+// ---------------------------------------------------------------- rolagens da campanha (v2.7)
+function rollCamp(ds) {
+  if (ds.camp) return ds.camp;
+  if (S.ui.view === 'adv') return (curAdv() || {}).id || null;
+  const m = Cloud.meta[cur().id];
+  return m ? m.campaign_id : null;
+}
+async function cloudLogRoll(e, ds = {}) {
+  if (!CLOUD || !Cloud.started || !Cloud.rollsOk || !e) return;
+  const camp = rollCamp(ds);
+  if (!camp || !S.advs.some(a => a.id === camp)) return;
+  const row = { id: crypto.randomUUID(), campaign_id: camp, user_id: Cloud.user.id, char_id: ds.cid || (S.ui.view === 'char' ? cur().id : null),
+    who: e.who || '', label: e.label || e.expr, expr: e.expr, total: e.total, nat: e.nat == null ? null : e.nat, detail: String(e.detail || '').slice(0, 300),
+    secret: isAdmin() ? !S.ui.openRolls : !!S.ui.secretRoll, req: ds.req || null, created_at: new Date().toISOString() };
+  Cloud.rolls.unshift(row);
+  if (ds.req) { closeModal(); render(); }
+  const { error } = await Cloud.sb.from('rolls').insert(row);
+  if (error) { Cloud.rolls = Cloud.rolls.filter(r => r !== row); toast('A rolagem não foi registrada na campanha: ' + errPt(error)); if (ds.req) render(); }
+}
+function onRemoteRoll(p) {
+  if (p.eventType === 'DELETE') { const id = p.old && p.old.id; Cloud.rolls = Cloud.rolls.filter(r => r.id !== id); if (S.ui.view === 'adv') softRender(); return; }
+  if (p.eventType !== 'INSERT') return;
+  const r = p.new;
+  if (Cloud.rolls.some(x => x.id === r.id)) return;
+  Cloud.rolls.unshift(r);
+  if (Cloud.rolls.length > 400) Cloud.rolls.length = 400;
+  if (isAdmin() && r.req && r.user_id !== Cloud.user.id) toast(`${r.who} rolou ${r.label.replace(/ \(pedido do mestre\)$/, '')}: ${r.total}`);
+  if (S.ui.view === 'adv') softRender();
 }
