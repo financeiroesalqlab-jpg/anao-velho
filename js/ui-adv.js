@@ -16,6 +16,35 @@ function memberTest(d, test) {
 }
 const advMembers = a => a.members.map(id => S.chars.find(c => c.id === id)).filter(Boolean);
 
+if (typeof docsCard === 'undefined') window.docsCard = () => '';
+// cena: NPCs que o mestre está mostrando aos jogadores (só nome, retrato, raça e descrição pública)
+const sceneItem = c => ({ id: c.id, name: c.name || 'Sem nome', portrait: c.portrait || '', sub: raceProps(c).name, desc: c.pubDesc || '' });
+const inScene = (a, id) => !!(a.scene && a.scene.items.some(x => x.id === id));
+function syncScene(a) {   // mantém a cena igual às fichas (mestre)
+  if (!a.scene || !isAdmin()) return;
+  let changed = false;
+  a.scene.items = a.scene.items.map(x => { const c = S.chars.find(y => y.id === x.id); if (!c) { changed = true; return null; } const n = sceneItem(c); if (stableJSON(n) !== stableJSON(x)) changed = true; return n; }).filter(Boolean);
+  if (!a.scene.items.length) { a.scene = null; changed = true; }
+  if (changed) save();
+}
+const stableJSON = o => JSON.stringify(o, Object.keys(o).sort());
+const sceneFig = (x, big) => `<figure class="scene-fig${big ? ' big' : ''}"><div class="scene-pic">${x.portrait ? `<img src="${esc(x.portrait)}" alt="">` : icon('ghost')}</div>
+  <figcaption><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}${x.desc ? `<p>${esc(x.desc)}</p>` : ''}</figcaption></figure>`;
+function sceneCard(a) {
+  const sc = a.scene, adm = isAdmin();
+  if (!sc || !sc.items.length) return '';
+  return `<div class="card scene-card"><h2>${icon('eye')} Em cena${sc.title ? ` <span class="tag">${esc(sc.title)}</span>` : ''}${adm ? ` <small class="muted">${CLOUD ? 'os jogadores estão vendo isto' : 'o que os jogadores veriam'}</small>` : ''}</h2>
+    <div class="scene-row">${sc.items.map(x => `<div class="scene-wrap">${sceneFig(x)}${adm ? `<button class="mini danger" data-act="advSceneDel" data-id="${x.id}" aria-label="Tirar da cena">✕</button>` : ''}</div>`).join('')}</div>
+    ${adm ? `<p class="btn-row"><button class="ghost" data-act="advSceneClear">${icon('cancel')} Ocultar todos</button></p>` : ''}</div>`;
+}
+function showSceneModal(a) {
+  const sc = a.scene;
+  if (!sc || !sc.items.length) return;
+  openModal(`<h2>${icon('eye')} O mestre está mostrando${sc.title ? ': ' + esc(sc.title) : ''}</h2>
+    <div class="scene-row in-modal">${sc.items.map(x => sceneFig(x, true)).join('')}</div>
+    <div class="foot"><button class="ghost" data-act="closeModal">Fechar</button><button class="primary" data-act="sceneGo" data-id="${a.id}">Abrir a campanha</button></div>`);
+}
+
 // divisões da campanha (capítulos ou locais) com as fichas que aparecem em cada uma
 function partsCard(a) {
   const adm = isAdmin(), parts = a.parts || [];
@@ -23,7 +52,7 @@ function partsCard(a) {
   const open = id => (S.ui.partOpen || {})[id] !== false;
   const chip = (p, c) => {
     const k = getClass(c);
-    return `<span class="part-chip${c.npc ? ' npc' : ''}" style="--cls:${k.color || '#d9a441'}"><span class="pc-open" data-act="selChar" data-id="${c.id}"${tipText(c.name || 'Sem nome', 'Clique para abrir a ficha.')}><span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${c.npc ? 'NPC · ' : ''}${esc(k.name)} ${c.level}</small></span></span>${adm ? `<button class="mini danger" data-act="advPartDel" data-pid="${p.id}" data-id="${c.id}" aria-label="Tirar desta divisão">✕</button>` : ''}</span>`;
+    return `<span class="part-chip${c.npc ? ' npc' : ''}" style="--cls:${k.color || '#d9a441'}"><span class="pc-open" data-act="selChar" data-id="${c.id}"${tipText(c.name || 'Sem nome', 'Clique para abrir a ficha.')}><span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${c.npc ? 'NPC · ' : ''}${esc(k.name)} ${c.level}</small></span></span>${adm && c.npc ? `<button class="mini eye${inScene(a, c.id) ? ' on' : ''}" data-act="advSceneToggle" data-id="${c.id}" data-pid="${p.id}"${tipText(inScene(a, c.id) ? 'Em cena' : 'Mostrar aos jogadores', inScene(a, c.id) ? 'Clique para tirar este NPC da tela dos jogadores.' : 'Mostra nome, retrato, raça e a descrição pública deste NPC para os jogadores da campanha.')}>${icon('eye')}</button>` : ''}${adm ? `<button class="mini danger" data-act="advPartDel" data-pid="${p.id}" data-id="${c.id}" aria-label="Tirar desta divisão">✕</button>` : ''}</span>`;
   };
   const addSel = p => {
     const free = S.chars.filter(c => !p.refs.includes(c.id)), opt = c => `<option value="${c.id}">${esc(c.name || 'Sem nome')}</option>`;
@@ -36,6 +65,7 @@ function partsCard(a) {
       <div class="part-head"><button class="part-tog" data-act="partToggle" data-pid="${p.id}" aria-label="${o ? 'Recolher' : 'Abrir'}">${o ? '▾' : '▸'}</button>${icon(isLoc ? 'map' : 'book')}
         ${adm ? `<input class="part-name" data-ptext="name" data-pid="${p.id}" value="${esc(p.name)}" placeholder="Nome">` : `<b class="part-name" data-act="partToggle" data-pid="${p.id}">${esc(p.name)}</b>`}
         <span class="tag">${isLoc ? 'Local' : 'Capítulo'}</span><small class="muted nowrap">${sheets.length} ficha(s)</small>
+        ${adm && sheets.some(c => c.npc) ? `<button class="mini show-npcs" data-act="advSceneShowPart" data-pid="${p.id}"${tipText('Mostrar NPCs', `Mostra aos jogadores todos os NPCs ${isLoc ? 'deste local' : 'deste capítulo'} (troca o que estiver em cena).`)}>${icon('eye')} Mostrar NPCs</button>` : ''}
         ${adm ? `<span class="part-tools"><button class="mini" data-act="advPartMove" data-pid="${p.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button class="mini" data-act="advPartMove" data-pid="${p.id}" data-d="1" ${i === parts.length - 1 ? 'disabled' : ''} aria-label="Descer">↓</button><button class="mini danger" data-act="advPartRemove" data-pid="${p.id}" aria-label="Excluir divisão">✕</button></span>` : ''}</div>
       ${o ? `<div class="part-body">
         <div class="part-chips">${sheets.map(c => chip(p, c)).join('') || '<span class="muted small">Nenhuma ficha aqui ainda.</span>'}</div>
@@ -53,6 +83,7 @@ function partsCard(a) {
 
 function renderAdventure() {
   const a = curAdv();
+  syncScene(a);
   a.combat = a.combat || { active: false, round: 1, turn: 0, order: [] };
   const members = advMembers(a).map(c => { const d = calc(c); playState(c, d); return { c, d }; });
   const test = S.ui.advTest || 'sk:percepcao';
@@ -101,6 +132,7 @@ function renderAdventure() {
     ${isAdmin() ? `<div class="hero-actions"><button class="ghost danger" data-act="delAdv">Excluir ${CLOUD ? 'campanha' : 'aventura'}</button></div>` : ''}
   </header>
   <section id="content" class="adv-content">
+    ${sceneCard(a)}
     <div class="card">
       <h2>${icon('party')} Grupo</h2>
       <div class="row" style="align-items:flex-end">
@@ -115,6 +147,7 @@ function renderAdventure() {
     </div>
 
     ${partsCard(a)}
+    ${docsCard(a)}
 
     <div class="adv-cols">
       <div class="card">
@@ -160,6 +193,25 @@ Object.assign(ACT, {
   newAdv() { const a = blankAdv(); S.advs.push(a); S.ui.view = 'adv'; S.ui.adv = a.id; },
   delAdv() { const a = curAdv(); if (!a || !confirm(`Excluir a aventura "${a.name}"? As fichas dos personagens não são apagadas.`)) return false; S.advs = S.advs.filter(x => x !== a); S.ui.view = 'char'; },
   advIcon(el) { curAdv().icon = el.dataset.n; },
+  advSceneShowPart(el) {
+    const a = curAdv(), p = (a.parts || []).find(x => x.id === el.dataset.pid);
+    const npcs = p ? p.refs.map(id => S.chars.find(c => c.id === id)).filter(c => c && c.npc) : [];
+    if (!npcs.length) return false;
+    a.scene = { at: Date.now(), title: p.name, items: npcs.map(sceneItem) };
+    toast(`Mostrando ${npcs.length} NPC(s) aos jogadores.`);
+  },
+  advSceneToggle(el) {
+    const a = curAdv(), id = el.dataset.id, c = S.chars.find(x => x.id === id);
+    if (!c) return false;
+    if (inScene(a, id)) { a.scene.items = a.scene.items.filter(x => x.id !== id); if (!a.scene.items.length) a.scene = null; return; }
+    const p = (a.parts || []).find(x => x.id === el.dataset.pid);
+    if (!a.scene) a.scene = { at: 0, title: p ? p.name : '', items: [] };
+    a.scene.items.push(sceneItem(c)); a.scene.at = Date.now();
+    toast(`${c.name} está sendo mostrado aos jogadores.`);
+  },
+  advSceneDel(el) { const a = curAdv(); if (!a.scene) return false; a.scene.items = a.scene.items.filter(x => x.id !== el.dataset.id); if (!a.scene.items.length) a.scene = null; },
+  advSceneClear() { curAdv().scene = null; toast('Nada mais em cena para os jogadores.'); },
+  sceneGo(el) { closeModal(); S.ui.view = 'adv'; S.ui.adv = el.dataset.id; },
   partToggle(el) { S.ui.partOpen = S.ui.partOpen || {}; const id = el.dataset.pid; S.ui.partOpen[id] = S.ui.partOpen[id] === false; render(); return false; },
   advPartDel(el) { const p = (curAdv().parts || []).find(x => x.id === el.dataset.pid); if (p) p.refs = p.refs.filter(id => id !== el.dataset.id); },
   advPartMove(el) { const ps = curAdv().parts || [], i = ps.findIndex(x => x.id === el.dataset.pid), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= ps.length) return false; [ps[i], ps[j]] = [ps[j], ps[i]]; },

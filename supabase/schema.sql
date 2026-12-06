@@ -204,3 +204,93 @@ do $$ begin
   begin alter publication supabase_realtime add table public.characters; exception when others then null; end;
   begin alter publication supabase_realtime add table public.campaigns; exception when others then null; end;
 end $$;
+
+-- =====================================================================
+-- v2.6 — documentos (imagens/PDF) e edição pelo SQL Editor
+-- =====================================================================
+
+-- O SQL Editor do painel (sem login de jogador) pode inserir/editar fichas direto,
+-- por exemplo para o Claude criar NPCs a pedido do mestre. Pedidos do site sempre têm
+-- papel 'anon' ou 'authenticated' e continuam passando pelas regras abaixo.
+create or replace function public.protect_character() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare lvl int;
+begin
+  new.updated_at := now();
+  if auth.uid() is null and coalesce(auth.role(), '') not in ('anon', 'authenticated') then
+    return new;
+  end if;
+  lvl := coalesce((new.data ->> 'level')::int, 1);
+  if public.is_admin() then
+    new.max_level := greatest(new.max_level, least(20, lvl));
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.owner := auth.uid();
+    new.max_level := 1;
+  else
+    new.owner := old.owner;
+    new.max_level := old.max_level;
+  end if;
+  if new.campaign_id is not null and (tg_op = 'INSERT' or new.campaign_id is distinct from old.campaign_id)
+     and not public.in_campaign(new.campaign_id) then
+    raise exception 'Você não participa desta campanha.';
+  end if;
+  if lvl > greatest(new.max_level, case when tg_op = 'UPDATE' then coalesce((old.data ->> 'level')::int, 1) else 1 end) then
+    raise exception 'Nível % ainda não liberado pelo mestre (máximo %).', lvl, new.max_level;
+  end if;
+  return new;
+end $$;
+
+-- documentos enviados pelo mestre; visibility: none (oculto), all (todos da campanha), some (só os de "allowed")
+create table if not exists public.documents (
+  id          uuid primary key default gen_random_uuid(),
+  campaign_id text not null references public.campaigns (id) on delete cascade,
+  name        text not null,
+  path        text not null unique,
+  mime        text not null default '',
+  size        bigint not null default 0,
+  visibility  text not null default 'none' check (visibility in ('none', 'all', 'some')),
+  allowed     uuid[] not null default '{}',
+  part_id     text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists documents_campaign_idx on public.documents (campaign_id);
+alter table public.documents enable row level security;
+
+create or replace function public.can_see_doc(cid text, vis text, allowed uuid[]) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin() or (public.in_campaign(cid) and (vis = 'all' or (vis = 'some' and auth.uid() = any (allowed))));
+$$;
+
+drop policy if exists docs_select on public.documents;
+create policy docs_select on public.documents for select to authenticated
+  using (public.can_see_doc(campaign_id, visibility, allowed));
+drop policy if exists docs_admin on public.documents;
+create policy docs_admin on public.documents for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.documents to authenticated;
+grant execute on function public.can_see_doc(text, text, uuid[]) to authenticated;
+
+-- arquivos: bucket privado "docs" (até 50 MB por arquivo; imagens e PDF)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('docs', 'docs', false, 52428800, array['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists docs_obj_select on storage.objects;
+create policy docs_obj_select on storage.objects for select to authenticated
+  using (bucket_id = 'docs' and (public.is_admin() or exists (
+    select 1 from public.documents d where d.path = storage.objects.name and public.can_see_doc(d.campaign_id, d.visibility, d.allowed))));
+drop policy if exists docs_obj_insert on storage.objects;
+create policy docs_obj_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'docs' and public.is_admin());
+drop policy if exists docs_obj_update on storage.objects;
+create policy docs_obj_update on storage.objects for update to authenticated
+  using (bucket_id = 'docs' and public.is_admin()) with check (bucket_id = 'docs' and public.is_admin());
+drop policy if exists docs_obj_delete on storage.objects;
+create policy docs_obj_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'docs' and public.is_admin());
+
+do $$ begin
+  begin alter publication supabase_realtime add table public.documents; exception when others then null; end;
+end $$;

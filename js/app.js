@@ -20,6 +20,19 @@ Object.assign(ACT, {
   selChar(el) { S.ui.view = 'char'; S.ui.char = el.dataset.id; },
   newChar() { const c = newDraft(); S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem'; },
   dupChar(el, c) { const n = migrateChar(JSON.parse(JSON.stringify(c))); n.id = uid(); n.name = c.name + ' (cópia)'; S.chars.push(n); S.ui.char = n.id; },
+  // coloca o NPC em cena numa campanha (pergunta qual, se houver mais de uma)
+  showNpc(el, c) {
+    if (!isAdmin()) return false;
+    const put = a => { const it = sceneItem(c); if (!a.scene) a.scene = { at: 0, title: '', items: [] }; a.scene.items = a.scene.items.filter(x => x.id !== c.id).concat(it); a.scene.at = Date.now(); toast(`${c.name} em cena em "${a.name}".`); };
+    const id = el.dataset.adv;
+    if (id) { const a = S.advs.find(x => x.id === id); if (a) put(a); closeModal(); return; }
+    const linked = S.advs.filter(a => (a.parts || []).some(p => p.refs.includes(c.id)));
+    const cands = linked.length === 1 ? linked : S.advs.length === 1 ? S.advs : null;
+    if (cands) { put(cands[0]); return; }
+    openModal(`<h2>${icon('eye')} Mostrar ${esc(c.name)} em qual campanha?</h2><div class="btn-col">${S.advs.map(a => `<button data-act="showNpc" data-adv="${a.id}">${esc(a.name)}</button>`).join('')}</div>
+      <div class="foot"><button class="ghost" data-act="closeModal">Cancelar</button></div>`);
+    return false;
+  },
   newNpc() {
     if (CLOUD && !isAdmin()) return false;
     const c = blankChar(); c.npc = true; c.name = 'Novo NPC';

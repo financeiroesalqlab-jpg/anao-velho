@@ -5,7 +5,7 @@
 const CFG = window.ANAO_CONFIG || {};
 const CLOUD = !!(CFG.url && CFG.key && window.supabase && window.supabase.createClient) && !/Electron/i.test(navigator.userAgent);
 const UI_KEY = 'anaovelho_ui';
-const Cloud = { sb: null, user: null, profile: null, profiles: {}, players: [], meta: {}, synced: { c: {}, a: {} },
+const Cloud = { sb: null, user: null, profile: null, profiles: {}, players: [], meta: {}, synced: { c: {}, a: {} }, docs: [], docsOk: true,
   timer: null, pushing: false, again: false, started: false, status: '' };
 
 const isAdmin = () => !CLOUD || !!(Cloud.profile && Cloud.profile.is_admin);
@@ -176,6 +176,7 @@ async function cloudLoad() {
   if (!S.chars.length || (!isAdmin() && !S.chars.some(ownChar))) { const c = newDraft(); c.player = Cloud.profile.name || ''; S.chars.push(c); }
   if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = (S.chars.find(ownChar) || S.chars[0]).id;
   if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
+  await loadDocs();
   if (S.ui.view === 'adv' && !S.advs.some(a => a.id === S.ui.adv)) S.ui.view = 'char';
 }
 function rowToChar(r) {
@@ -285,6 +286,7 @@ function cloudSubscribe() {
   Cloud.sb.channel('anao-velho')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'characters' }, onRemoteChar)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'campaigns' }, onRemoteCamp)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'documents' }, onRemoteDoc)
     .subscribe();
 }
 function softRender() {
@@ -331,13 +333,18 @@ function onRemoteCamp(p) {
   if (Cloud.synced.a[r.id] === snap) return;
   const a = rowToAdv(r);
   const i = S.advs.findIndex(x => x.id === r.id);
+  const prevAt = i >= 0 && S.advs[i].scene ? S.advs[i].scene.at || 0 : 0;
   if (i >= 0) S.advs[i] = a; else S.advs.push(a);
+  // jogador: o mestre colocou NPCs em cena → aparece na tela
+  if (!isAdmin() && a.scene && a.scene.items && a.scene.items.length && (a.scene.at || 0) > prevAt) {
+    if ($('#modal').hidden) showSceneModal(a); else toast('O mestre está mostrando NPCs na campanha ' + a.name + '.');
+  }
   softRender();
 }
 
 // ---------------------------------------------------------------- permissões na interface
 const READ_OK = new Set(['selChar', 'selAdv', 'goTab', 'dockTab', 'rollMode', 'trayAdd', 'trayDel', 'trayMod', 'trayClear', 'trayRoll', 'closeRoll', 'rules', 'about',
-  'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle', 'partToggle']);
+  'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle', 'partToggle', 'docOpen', 'sceneGo']);
 function cloudBlocks(act, el) {
   if (!CLOUD || isAdmin() || READ_OK.has(act)) return false;
   if (S.ui.view === 'adv' || /^adv|Adv$/.test(act)) {
@@ -475,4 +482,165 @@ if (CLOUD) {
     if (!isAdmin() && !lvlUp.edit && c.level >= maxLevel(c)) { closeModal(); toast('Nível não liberado pelo mestre.'); return false; }
     return luConfirm(el, c, ev);
   };
+}
+
+
+// ---------------------------------------------------------------- documentos (imagens e PDF) da campanha
+async function loadDocs() {
+  if (!CLOUD || !Cloud.sb) return;
+  const { data, error } = await Cloud.sb.from('documents').select('*').order('created_at', { ascending: true });
+  Cloud.docsOk = !error;
+  Cloud.docs = error ? [] : data;
+}
+function onRemoteDoc(p) {
+  if (p.eventType === 'DELETE') { const id = p.old && p.old.id; Cloud.docs = Cloud.docs.filter(d => d.id !== id); softRender(); return; }
+  const r = p.new, i = Cloud.docs.findIndex(d => d.id === r.id);
+  if (i >= 0) Cloud.docs[i] = r; else { Cloud.docs.push(r); if (!isAdmin()) toast('Novo documento liberado: ' + r.name); }
+  softRender();
+}
+const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const safeName = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'arquivo';
+const docVis = d => d.visibility === 'all' ? 'Todos da campanha' : d.visibility === 'some' ? (d.allowed.length === 1 ? profName(d.allowed[0]) : d.allowed.length + ' jogadores') : 'Oculto';
+const campPlayers = a => Cloud.players.filter(p => p.campaign_id === a.id).map(p => p.user_id).filter(id => !(Cloud.profiles[id] || {}).is_admin);
+
+function docsCard(a) {
+  if (!CLOUD || !Cloud.started) return '';
+  const adm = isAdmin(), docs = Cloud.docs.filter(d => d.campaign_id === a.id);
+  if (!adm && !docs.length) return '';
+  const partName = id => { const p = (a.parts || []).find(x => x.id === id); return p ? p.name : ''; };
+  const row = d => {
+    const pdf = d.mime === 'application/pdf';
+    return `<div class="doc-row"><button class="doc-main" data-act="docOpen" data-id="${d.id}"${tipText(d.name, pdf ? 'Abre o PDF numa nova aba.' : 'Abre a imagem.')}>${icon(pdf ? 'scroll' : 'card')}<span class="li-txt"><b>${esc(d.name)}</b><small>${pdf ? 'PDF' : 'Imagem'} · ${fmtSize(d.size)}${d.part_id && partName(d.part_id) ? ' · ' + esc(partName(d.part_id)) : ''}</small></span></button>
+      ${adm ? `<button class="vis-btn ${d.visibility}" data-act="docShare" data-id="${d.id}"${tipText('Quem vê', 'Clique para liberar para todos da campanha, para jogadores específicos, ou ocultar.')}>${icon(d.visibility === 'none' ? 'lock' : 'eye')} ${esc(docVis(d))}</button>
+        <button class="mini danger" data-act="docDel" data-id="${d.id}" aria-label="Excluir documento">✕</button>` : ''}</div>`;
+  };
+  return `<div class="card docs-card"><h2>${icon('scroll')} Documentos</h2>
+    ${adm ? `<p class="muted small">Envie imagens (mapas, retratos, cartas) e PDFs. Eles chegam <b>ocultos</b>: clique em "Oculto" para liberar para todos da campanha ou para jogadores específicos. Até 50 MB por arquivo.</p>
+      ${Cloud.docsOk ? `<p class="btn-row"><button class="primary" data-act="docPick">${icon('up')} Enviar documentos</button><input type="file" id="docFile" data-ch="docUpload" multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" hidden></p>`
+        : '<p class="warn">Os documentos ainda não foram ativados no banco (rode a parte v2.6 do supabase/schema.sql).</p>'}` : ''}
+    ${docs.length ? `<div class="doc-list">${docs.map(row).join('')}</div>` : '<p class="muted small">Nenhum documento ainda.</p>'}
+  </div>`;
+}
+
+function shrinkBig(file, max = 2400) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      cv.toBlob(b => (b ? resolve(b) : reject(new Error('falha ao reduzir'))), 'image/jpeg', 0.86);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagem inválida')); };
+    img.src = url;
+  });
+}
+const OK_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'];
+async function uploadDocs(files, a) {
+  await cloudPush();   // a campanha precisa existir no banco antes
+  let n = 0;
+  for (const f of files) {
+    if (!OK_TYPES.includes(f.type)) { toast(`"${f.name}": só imagens (JPG, PNG, WebP, GIF) e PDF.`); continue; }
+    let blob = f, type = f.type, fname = f.name;
+    if (/^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 1.5 * 1048576) {
+      try { blob = await shrinkBig(f); type = 'image/jpeg'; fname = f.name.replace(/\.\w+$/, '') + '.jpg'; } catch { /* envia o original */ }
+    }
+    if (blob.size > 50 * 1048576) { toast(`"${f.name}" passa de 50 MB.`); continue; }
+    setStatus('Enviando ' + f.name + '…');
+    const id = crypto.randomUUID(), path = `${a.id}/${id}-${safeName(fname)}`;
+    const up = await Cloud.sb.storage.from('docs').upload(path, blob, { contentType: type, upsert: false });
+    if (up.error) { toast('Erro ao enviar ' + f.name + ': ' + errPt(up.error)); continue; }
+    const { data, error } = await Cloud.sb.from('documents').insert({ id, campaign_id: a.id, name: f.name.replace(/\.\w+$/, ''), path, mime: type, size: blob.size }).select().single();
+    if (error) { toast('Erro ao registrar ' + f.name + ': ' + errPt(error)); await Cloud.sb.storage.from('docs').remove([path]); continue; }
+    if (!Cloud.docs.some(d => d.id === data.id)) Cloud.docs.push(data);
+    n++;
+  }
+  setStatus('Salvo', 'ok');
+  if (n) toast(`${n} documento(s) enviado(s). Estão ocultos: clique em "Oculto" para liberar.`);
+  render();
+}
+async function docUrl(d) {
+  const { data, error } = await Cloud.sb.storage.from('docs').createSignedUrl(d.path, 3600);
+  if (error || !data) return null;
+  return data.signedUrl;
+}
+
+Object.assign(ACT, {
+  docPick() { const i = $('#docFile'); if (i) i.click(); return false; },
+  docOpen(el) {
+    const d = Cloud.docs.find(x => x.id === el.dataset.id);
+    if (!d) return false;
+    const pdf = d.mime === 'application/pdf';
+    const w = pdf ? window.open('', '_blank') : null;   // abre já (evita bloqueio de pop-up) e depois aponta para o arquivo
+    (async () => {
+      const url = await docUrl(d);
+      if (!url) {
+        if (w) w.close();
+        Cloud.docs = Cloud.docs.filter(x => x !== d); render();
+        return toast('Este documento não está mais disponível.');
+      }
+      if (pdf) { if (w) w.location = url; else location.href = url; return; }
+      openModal(`<h2>${icon('card')} ${esc(d.name)}</h2><div class="doc-view"><img src="${esc(url)}" alt=""></div>
+        <div class="foot"><a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener">Abrir em nova aba</a><button class="primary" data-act="closeModal">Fechar</button></div>`);
+    })();
+    return false;
+  },
+  docShare(el) {
+    const d = Cloud.docs.find(x => x.id === el.dataset.id), a = d && S.advs.find(x => x.id === d.campaign_id);
+    if (!d || !a) return false;
+    const pl = campPlayers(a);
+    openModal(`<h2>${icon('eye')} Quem vê "${esc(d.name)}"?</h2>
+      <form data-form="docSave" data-id="${d.id}" class="doc-share">
+        <label>Nome do documento</label><input name="name" value="${esc(d.name)}" maxlength="120">
+        <label>Capítulo ou local (opcional)</label><select name="part"><option value="">—</option>${(a.parts || []).map(p => `<option value="${p.id}" ${p.id === d.part_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+        <div class="vis-opts">
+          <label class="inline"><input type="radio" name="vis" value="none" ${d.visibility === 'none' ? 'checked' : ''}> ${icon('lock')} Oculto (só você vê)</label>
+          <label class="inline"><input type="radio" name="vis" value="all" ${d.visibility === 'all' ? 'checked' : ''}> ${icon('party')} Todos da campanha</label>
+          <label class="inline"><input type="radio" name="vis" value="some" ${d.visibility === 'some' ? 'checked' : ''}> ${icon('person')} Só estes jogadores:</label>
+          <div class="vis-players">${pl.length ? pl.map(id => `<label class="inline"><input type="checkbox" name="who" value="${id}" ${d.allowed.includes(id) ? 'checked' : ''}> ${esc(profName(id))}</label>`).join('') : '<span class="muted small">Nenhum jogador entrou nesta campanha ainda.</span>'}</div>
+        </div>
+        <div class="foot"><button type="button" class="ghost" data-act="closeModal">Cancelar</button><button class="primary">Salvar</button></div>
+      </form>`);
+    return false;
+  },
+  docDel(el) {
+    const d = Cloud.docs.find(x => x.id === el.dataset.id);
+    if (!d || !confirm(`Excluir o documento "${d.name}"? Os jogadores deixam de ver e o arquivo é apagado.`)) return false;
+    (async () => {
+      const { error } = await Cloud.sb.from('documents').delete().eq('id', d.id);
+      if (error) return toast('Erro: ' + errPt(error));
+      await Cloud.sb.storage.from('docs').remove([d.path]);
+      Cloud.docs = Cloud.docs.filter(x => x !== d);
+      toast('Documento excluído.'); render();
+    })();
+    return false;
+  }
+});
+CH.docUpload = el => {
+  const files = Array.from(el.files || []); el.value = '';
+  const a = curAdv();
+  if (files.length && a && isAdmin()) uploadDocs(files, a);
+  return false;
+};
+FORM.docSave = form => {
+  const d = Cloud.docs.find(x => x.id === form.dataset.id);
+  if (!d) return false;
+  const vis = (form.querySelector('[name="vis"]:checked') || {}).value || 'none';
+  const who = Array.from(form.querySelectorAll('[name="who"]:checked')).map(x => x.value);
+  if (vis === 'some' && !who.length) { toast('Marque pelo menos um jogador (ou escolha outra opção).'); return false; }
+  const upd = { name: form.name.value.trim() || d.name, part_id: form.part.value || null, visibility: vis, allowed: vis === 'some' ? who : [] };
+  (async () => {
+    const { data, error } = await Cloud.sb.from('documents').update(upd).eq('id', d.id).select().single();
+    if (error) return toast('Erro: ' + errPt(error));
+    Object.assign(d, data);
+    closeModal(); render();
+    toast(vis === 'none' ? 'Documento oculto.' : vis === 'all' ? 'Liberado para todos da campanha.' : `Liberado para ${who.length} jogador(es).`);
+  })();
+  return false;
+};
+if (CLOUD) {
+  // ao abrir uma campanha, recarrega a lista de documentos (pega liberações e ocultações recentes)
+  const selAdv = ACT.selAdv;
+  ACT.selAdv = (el, c, ev) => { const r = selAdv(el, c, ev); loadDocs().then(() => { if (S.ui.view === 'adv') softRender(); }); return r; };
 }

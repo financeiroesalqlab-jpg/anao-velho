@@ -116,6 +116,7 @@ TABS.origem = { label: 'Origem', icon: 'scroll', render(c, d) {
       <div><label>Jogador</label><input data-text="player" value="${esc(c.player)}"></div>
       ${cloudOwnerField(c)}
     </div>
+    ${c.npc ? `<label${tipText('Descrição pública', 'É o que os jogadores leem quando você mostra este NPC em cena: aparência, primeira impressão. Não coloque segredos aqui.')}>Descrição para os jogadores</label><textarea data-text="pubDesc" class="pub-desc" placeholder="Ex.: Mulher alta de capa vermelha, fala baixo e observa todos com desconfiança.">${esc(c.pubDesc || '')}</textarea>` : ''}
     ${!CLOUD || isAdmin() ? `<label class="inline npc-flag"${tipText('Ficha de NPC', 'Coloca esta ficha na seção NPCs da barra lateral e tira do grupo da campanha.' + (CLOUD ? ' No site, fichas de NPC do mestre não aparecem para os jogadores.' : ''))}><input type="checkbox" data-ch="npcFlag" ${c.npc ? 'checked' : ''}> Ficha de NPC</label>` : ''}
     <label${tipText('Tendência', 'Resume a bússola moral do personagem em dois eixos: Leal–Caótico (respeito a regras) e Bom–Mau (preocupação com os outros). É um guia de interpretação, não uma regra.')}>Tendência</label>
     <div class="chips align-pick">${ALIGNMENTS.map(a => `<button class="chip ${c.alignment === a ? 'on' : ''}" data-act="align" data-v="${a}"${tipText(a, ALIGN_DESC[a])}>${a}</button>`).join('')}</div>

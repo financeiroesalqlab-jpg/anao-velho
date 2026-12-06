@@ -827,3 +827,45 @@ input.part-name { padding: 5px 8px; }
   .part-add { max-width: none; }
   .part-tools { margin-left: 0; }
 }
+
+/* v2.6 — documentos e NPCs em cena */
+.scene-card { border-color: #6d4fa0; background: linear-gradient(180deg, #1f1830, #17131f); }
+.scene-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.scene-wrap { position: relative; }
+.scene-wrap > .mini { position: absolute; top: 4px; right: 4px; }
+.scene-fig { margin: 0; width: 170px; border-radius: 10px; overflow: hidden; background: #120f16; border: 1px solid #4a3a5c; }
+.scene-fig.big { width: 220px; }
+.scene-pic { aspect-ratio: 1; display: grid; place-items: center; background: #0e0c11; color: #6d5a87; font-size: 64px; }
+.scene-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scene-fig figcaption { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+.scene-fig b { font-family: var(--deco); font-size: 15.5px; color: #fff3df; }
+.scene-fig small { color: var(--muted); font-size: 12.5px; }
+.scene-fig p { margin: 4px 0 0; font-size: 14px; color: #ddd4c4; line-height: 1.35; }
+.scene-row.in-modal { justify-content: center; }
+.mini.eye.on, .show-npcs:hover { border-color: #9b78d6; color: #e2d0ff; background: #2a1f3d; }
+.mini.eye .ic { font-size: 14px; }
+.show-npcs { white-space: nowrap; }
+.pub-desc { min-height: 60px; margin-bottom: 8px; }
+.btn-col { display: flex; flex-direction: column; gap: 6px; }
+.doc-list { display: flex; flex-direction: column; gap: 6px; }
+.doc-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; background: #15111a; }
+.doc-main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 10px; background: none; border: none; padding: 2px; text-align: left; text-transform: none; letter-spacing: 0; font-family: var(--body); color: var(--text); }
+.doc-main > .ic { font-size: 24px; color: var(--gold); flex: none; }
+.doc-main .li-txt { min-width: 0; }
+.doc-main b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-main:hover b { color: var(--gold2); }
+.vis-btn { flex: none; font-size: 13px; padding: 5px 10px; white-space: nowrap; text-transform: none; letter-spacing: 0; font-family: var(--body); }
+.vis-btn.none { color: var(--muted); }
+.vis-btn.all { border-color: var(--ok-d); color: #8fe0b0; }
+.vis-btn.some { border-color: #6d4fa0; color: #d9c4ff; }
+.doc-view { text-align: center; }
+.doc-view img { max-width: 100%; max-height: 70vh; border-radius: 8px; }
+.doc-share .vis-opts { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.doc-share .vis-players { display: flex; flex-wrap: wrap; gap: 6px 14px; padding-left: 26px; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+@media (max-width: 600px) {
+  .scene-fig, .scene-fig.big { width: calc(50% - 6px); }
+  .scene-row { gap: 10px; }
+  .doc-row { flex-wrap: wrap; }
+  .vis-btn { flex: 1; }
+}
