@@ -195,6 +195,7 @@ drop policy if exists chars_delete on public.characters;
 create policy chars_delete on public.characters for delete to authenticated
   using (owner = auth.uid() or public.is_admin());
 
+grant select, insert, update, delete on public.profiles, public.campaigns, public.campaign_players, public.characters to authenticated;
 grant execute on function public.join_campaign(text, text) to authenticated;
 grant execute on function public.set_max_level(text, int) to authenticated;
 
