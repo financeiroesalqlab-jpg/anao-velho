@@ -587,6 +587,12 @@ document.addEventListener('click', ev => {
 function renderBottombar() {
   let el = $('#bottombar');
   if (!el) { el = document.createElement('nav'); el.id = 'bottombar'; el.className = 'bottombar'; document.body.appendChild(el); }
+  const bb = (on, attrs, ic, label) => `<button class="${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span>${label}</span></button>`;
+  if (S.ui.view === 'home' || !cur()) {   // Início: atalhos para criar, fichas e dados
+    el.innerHTML = bb(true, 'data-act="goHome"', 'castle', 'Início') + bb(false, 'data-act="newChar"', 'anvil', 'Criar')
+      + bb(false, 'data-act="drawer" data-d="side"', 'person', 'Fichas') + bb(false, 'data-act="drawer" data-d="dock"', 'd20', 'Dados');
+    return;
+  }
   const inAdv = S.ui.view === 'adv', peek = peekOnly(cur()), c = peek ? (S.chars.find(x => ownChar(x) && !x.npc) || cur()) : cur();
   const m = CLOUD && typeof Cloud !== 'undefined' && Cloud.meta[c.id];
   const camp = (m && S.advs.find(a => a.id === m.campaign_id)) || S.advs.find(a => a.members.includes(c.id)) || S.advs[0];
@@ -594,6 +600,14 @@ function renderBottombar() {
   const btn = (on, attrs, ic, label, dot) => `<button class="${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span>${label}</span>${dot ? `<em class="tab-dot">${dot}</em>` : ''}</button>`;
   const tab = t => !inAdv && !peek && S.ui.tab === t;
   const req = camp && CLOUD && !isAdmin() ? reqMine(camp).length : 0;
+  if (c.draft && !inAdv && !peek) {   // em criação: Início · Voltar · Próximo (ou Criar ficha) · Dados
+    const steps = draftSteps(calc(c), c), i = Math.max(0, steps.indexOf(S.ui.tab)), next = steps[i + 1];
+    el.innerHTML = bb(false, 'data-act="goHome"', 'castle', 'Início')
+      + bb(false, `data-act="goTab" data-tab="${steps[Math.max(0, i - 1)]}"${i ? '' : ' disabled'}`, 'back', 'Voltar')
+      + (next ? bb(true, `data-act="goTab" data-tab="${next}"`, 'next', 'Próximo') : bb(true, 'data-act="createChar"', 'scroll', 'Criar ficha'))
+      + bb(false, 'data-act="drawer" data-d="dock"', 'd20', 'Dados');
+    return;
+  }
   const first = c.draft && !inAdv
     ? btn(draftSteps(calc(c), c).includes(S.ui.tab), 'data-act="goTab" data-tab="origem"', 'scroll', 'Criação')
     : btn(tab('jogo'), 'data-act="goTab" data-tab="jogo"', 'tabletop', 'Em jogo');
@@ -640,12 +654,13 @@ window.addEventListener('resize', () => markHScroll());
 // Cada tela (ficha + aba, campanha + aba) vira um passo no histórico; janelas e gavetas abertas também.
 // Voltar fecha a janela/gaveta aberta ou volta para a tela anterior; só sai do site quando acabam os passos.
 const NAV = { ready: false, applying: false, pendingBack: false };
-const navKey = () => (S.ui.view === 'adv' && curAdv() ? `c/${S.ui.adv}/${ADV_TABS.some(t => t[0] === S.ui.advTab) ? S.ui.advTab : 'mesa'}` : `f/${S.ui.char}/${S.ui.tab}`);
+const navKey = () => (S.ui.view === 'home' ? 'h' : S.ui.view === 'adv' && curAdv() ? `c/${S.ui.adv}/${ADV_TABS.some(t => t[0] === S.ui.advTab) ? S.ui.advTab : 'mesa'}` : `f/${S.ui.char}/${S.ui.tab}`);
 const navOverlay = () => (!$('#modal').hidden ? 'modal' : document.body.classList.contains('map-full') ? 'map' : document.body.classList.contains('open-dock') ? 'dock' : document.body.classList.contains('open-side') ? 'side' : '');
 const navAuthHash = () => /access_token|refresh_token|type=recovery|error_description/.test(location.hash);
 const navUrl = k => (navAuthHash() ? undefined : location.pathname + location.search + '#' + k);
 function navApply(k) {   // aplica um passo do histórico (ou um link) ao estado da tela; true se mudou algo
   const [kind, id, tab] = String(k || '').split('/');
+  if (kind === 'h') { if (S.ui.view === 'home') return false; S.ui.view = 'home'; return true; }
   if (kind === 'f' && S.chars.some(c => c.id === id)) {
     if (S.ui.view === 'char' && S.ui.char === id && S.ui.tab === tab) return false;
     S.ui.view = 'char'; S.ui.char = id; if (TABS[tab]) S.ui.tab = tab; draftStartTab();
@@ -662,7 +677,7 @@ function navSync() {
   if (NAV.applying || NAV.pendingBack || typeof S === 'undefined' || !S || !S.ui || !$('#main') || !history.replaceState) return;
   if (!NAV.ready) {   // primeira tela: abre o link (#f/... ou #c/...), se houver, e marca o passo inicial
     NAV.ready = true;
-    if (/^#[fc]\//.test(location.hash) && navApply(location.hash.slice(1))) { NAV.applying = true; save(); render(); NAV.applying = false; }
+    if (/^#([fc]\/|h$)/.test(location.hash) && navApply(location.hash.slice(1))) { NAV.applying = true; save(); render(); NAV.applying = false; }
     history.replaceState({ forja: 1, k: navKey(), o: '' }, '', navUrl(navKey()));
   }
   const cur = history.state && history.state.forja ? history.state : { k: '', o: '' }, k = navKey(), o = navOverlay();
@@ -689,7 +704,7 @@ window.addEventListener('popstate', ev => {
     }
     if (st && navApply(st.k)) { save(); render(); }
     else if (again) { save(); render(); }
-    else if (!st && /^#[fc]\//.test(location.hash) && navApply(location.hash.slice(1))) { save(); render(); }
+    else if (!st && /^#([fc]\/|h$)/.test(location.hash) && navApply(location.hash.slice(1))) { save(); render(); }
   } finally { NAV.applying = false; }
   // passo de janela que não está mais aberta (ex.: avançar): vira passo de tela
   if (st && st.o && navOverlay() !== st.o) history.replaceState({ forja: 1, k: navKey(), o: '' }, '', navUrl(navKey()));

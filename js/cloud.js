@@ -195,6 +195,10 @@ async function cloudStart(user) {
   render();
   cloudSubscribe();
   window.addEventListener('beforeunload', ev => { if (Cloud.timer || Cloud.pushing) { cloudPush(); ev.preventDefault(); ev.returnValue = ''; } });
+  // celular: trocar de aplicativo, bloquear a tela ou fechar a aba não dispara beforeunload; grava na hora o que estiver pendente
+  const flush = () => { if (Cloud.timer) cloudPush(); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  window.addEventListener('pagehide', flush);
 }
 
 async function cloudLoad() {
@@ -224,12 +228,13 @@ async function cloudLoad() {
   let ui = {};
   try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch { ui = {}; }
   S = { chars, advs, ui: Object.assign({ view: 'char', char: null, adv: null, tab: 'origem', dockTab: 'ficha', rollMode: 'normal' }, ui) };
-  if (!S.chars.length || (!isAdmin() && !S.chars.some(ownChar))) { const c = newDraft(); c.player = Cloud.profile.name || ''; S.chars.push(c); }
-  if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = (S.chars.find(ownChar) || S.chars[0]).id;
+  // sem rascunho automático: quem ainda não tem personagem começa no Início, com o botão "Criar personagem"
+  if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = ((S.chars.find(c => ownChar(c) && !c.npc) || (isAdmin() ? S.chars[0] : null)) || {}).id || null;
   if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
   await loadDocs();
   if (S.ui.view === 'adv' && !S.advs.some(a => a.id === S.ui.adv)) S.ui.view = 'char';
-  if (!isAdmin() && !S.chars.some(c => ownChar(c) && !c.draft)) S.ui.view = 'char';
+  if (!isAdmin() && !S.chars.some(c => ownChar(c) && !c.npc && !c.draft)) S.ui.view = 'home';   // ainda sem ficha pronta
+  if (S.ui.view === 'char' && !S.ui.char) S.ui.view = 'home';
   draftStartTab();
 }
 function rowToChar(r) {
@@ -259,6 +264,8 @@ function setStatus(text, cls) {
   Cloud.status = text; Cloud.statusCls = cls || '';
   const el = $('#cloudStatus');
   if (el) { el.textContent = text; el.className = 'cloud-status ' + (cls || ''); }
+  const db = $('#draftSaved');
+  if (db) { db.textContent = text; db.className = 'cloud-status ' + (cls || ''); }
 }
 
 async function cloudPush() {
@@ -302,8 +309,7 @@ async function cloudPush() {
           errors.push(error);
           if (/nível|level/i.test(error.message)) {   // jogador tentou criar/importar personagem acima do nível 1
             S.chars = S.chars.filter(x => x !== c);
-            if (!S.chars.length) S.chars.push(newDraft());
-            if (S.ui.char === c.id) S.ui.char = (S.chars.find(ownChar) || S.chars[0]).id;
+            fixView();
             alert(`"${c.name}" não foi salvo: personagens novos de jogador começam no nível 1. Peça ao mestre para importar a ficha e passar para você.`);
             render();
           }
@@ -365,8 +371,7 @@ function onRemoteChar(p) {
     if (!id || !Cloud.meta[id]) return;
     delete Cloud.meta[id]; delete Cloud.synced.c[id];
     S.chars = S.chars.filter(c => c.id !== id);
-    if (!S.chars.length) S.chars.push(newDraft());
-    if (S.ui.char === id) S.ui.char = S.chars[0].id;
+    fixView();
     refreshMembers(); softRender(); return;
   }
   const r = p.new;
@@ -424,7 +429,7 @@ function onRemoteCamp(p) {
 // ---------------------------------------------------------------- permissões na interface
 const READ_OK = new Set(['selChar', 'selAdv', 'goTab', 'dockTab', 'rollMode', 'trayAdd', 'trayDel', 'trayMod', 'trayClear', 'trayRoll', 'closeRoll', 'rules', 'about',
   'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle', 'partToggle', 'docOpen', 'sceneGo',
-  'advTab', 'sceneInfo', 'rollSecret', 'mapSel', 'mapZoom', 'mapFull', 'mapInfo', 'drawer', 'spellOpen', 'goTab']);
+  'advTab', 'goHome', 'leaveGo', 'pickInfo', 'sceneInfo', 'rollSecret', 'mapSel', 'mapZoom', 'mapFull', 'mapInfo', 'drawer', 'spellOpen', 'goTab']);
 function cloudBlocks(act, el) {
   if (!CLOUD || isAdmin() || READ_OK.has(act)) return false;
   if (S.ui.view === 'adv' || /^adv|Adv$/.test(act)) {
@@ -850,7 +855,7 @@ if (CLOUD) {
 function rollCamp(ds) {
   if (ds.camp) return ds.camp;
   if (S.ui.view === 'adv') return (curAdv() || {}).id || null;
-  const m = Cloud.meta[cur().id];
+  const m = cur() && Cloud.meta[cur().id];
   return m ? m.campaign_id : null;
 }
 async function cloudLogRoll(e, ds = {}) {

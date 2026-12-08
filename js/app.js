@@ -18,7 +18,17 @@ Object.assign(ACT, {
     return false;
   },
   selChar(el) { S.ui.view = 'char'; S.ui.char = el.dataset.id; draftStartTab(); },
-  newChar() { const c = newDraft(); S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem'; },
+  // "Criar personagem": pergunta o nome e abre o primeiro passo da criação
+  newChar() {
+    openModal(`<h2>${icon('anvil')} Criar personagem</h2>
+      <p>A criação é feita em passos curtos: <b>Origem</b>, <b>Classe</b>, <b>Atributos</b>, <b>Perícias</b>, <b>Magias</b> (se a classe tiver) e <b>Equipamento</b>. No fim, toque em <b>Criar ficha</b>.</p>
+      <p class="muted small">Tudo é salvo sozinho enquanto você cria: se parar no meio, continue depois pelo Início.</p>
+      <form data-form="newChar"><label>Como se chama seu personagem?</label>
+        <input name="name" maxlength="60" autocomplete="off" placeholder="Pode decidir depois">
+        <div class="foot"><button type="button" class="ghost" data-act="closeModal">Cancelar</button><button class="primary">Começar →</button></div></form>`);
+    if (!touchUI()) setTimeout(() => { const i = $('#modalBody input[name="name"]'); if (i) i.focus(); }, 30);
+    return false;
+  },
   dupChar(el, c) { const n = migrateChar(JSON.parse(JSON.stringify(c))); n.id = uid(); n.name = c.name + ' (cópia)'; S.chars.push(n); S.ui.char = n.id; },
   // coloca o NPC em cena numa campanha (pergunta qual, se houver mais de uma)
   showNpc(el, c) {
@@ -42,8 +52,8 @@ Object.assign(ACT, {
     if (!confirm(`Excluir a ficha de ${c.name || 'personagem'}? Isto não pode ser desfeito.`)) return false;
     S.chars = S.chars.filter(x => x !== c);
     S.advs.forEach(a => { a.members = a.members.filter(id => id !== c.id); (a.parts || []).forEach(p => { p.refs = p.refs.filter(id => id !== c.id); }); });
-    if (!S.chars.length) S.chars.push(newDraft());
-    S.ui.char = S.chars[0].id;
+    S.ui.char = null;
+    fixView();
   },
   goTab(el) {
     S.ui.view = 'char'; S.ui.tab = el.dataset.tab;
@@ -81,7 +91,8 @@ Object.assign(ACT, {
     if (!$('#modal').hidden) closeModal();
     delete c.draft;
     S.ui.tab = 'jogo'; S.ui.pendOpen = false;
-    toast(`Ficha de ${c.name || 'personagem'} criada! Boa aventura.`);
+    const noCamp = CLOUD && !isAdmin() && !(Cloud.meta[c.id] || {}).campaign_id;
+    toast(`Ficha de ${c.name || 'personagem'} criada!` + (noCamp ? ' Agora entre na campanha com o código do mestre (Fichas → Entrar numa campanha).' : ' Boa aventura.'));
   },
   dockTab(el) { S.ui.dockTab = el.dataset.t; save(); renderDock(); return false; },
   rollMode(el) { S.ui.rollMode = el.dataset.mode; save(); renderDock(); return false; },
@@ -136,6 +147,16 @@ Object.assign(ACT, {
   }
 });
 
+FORM.newChar = form => {
+  const c = newDraft();
+  c.name = form.name.value.trim();
+  if (CLOUD && typeof Cloud !== 'undefined' && Cloud.started) c.player = Cloud.profile.name || '';
+  S.chars.push(c);
+  S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem'; S.ui.info = '';
+  closeModal();
+  toast('Passo 1: escolha a raça e o antecedente. Toque no ⓘ para ler antes de escolher.');
+};
+
 function setPath(obj, path, value) {
   const keys = path.split('.');
   let o = obj;
@@ -170,6 +191,7 @@ document.addEventListener('click', ev => {
   if (el.closest('#side') && el.dataset.act !== 'drawer') document.body.classList.remove('open-side');
   if (baseBlocks(el, el.dataset.act)) return;
   if (cloudBlocks(el.dataset.act, el)) return;
+  if (leaveGuard(el, el.dataset.act)) return;
   if (fn(el, cur(), ev) === false) return;
   save(); render();
   if (lvlUp) renderLevelUp();

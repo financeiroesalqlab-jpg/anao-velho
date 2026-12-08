@@ -5,6 +5,25 @@ const ALIGNMENTS = ['Leal e Bom', 'Neutro e Bom', 'Caótico e Bom', 'Leal e Neut
 const RACE_GROUPS = ['Comuns', 'Linhagens de Ravenloft', 'Exóticas', 'Monstruosas', 'Eberron', 'Outras'];
 const asiLine = asi => Object.entries(asi || {}).map(([a, v]) => sgn(v) + ' ' + ABIL_SHORT[a]).join(', ');
 const traitList = list => list.map(([n, t]) => `<div class="trait"><b>${esc(n)}</b><p>${esc(t)}</p></div>`).join('');
+// ⓘ ao lado de cada opção (raça, classe, subclasse, antecedente): abre logo abaixo uma gaveta com a descrição,
+// sem escolher nada. No celular substitui o "segurar o dedo"; no computador o tooltip continua.
+// cell: { kind, id, act, active, disabled, btn (html do botão), info (html da descrição), why (motivo de não poder escolher) }
+function pickCell(o) {
+  const key = o.kind + ':' + o.id, open = S.ui.info === key;
+  const choose = o.active ? '<span class="tag ok">✓ Escolhida</span>'
+    : o.disabled ? `<span class="muted small">${esc(o.why || '')}</span>`
+    : `<button class="mini primary" data-act="${o.act}" data-id="${esc(o.id)}">Escolher</button>`;
+  return `<div class="pick-cell${o.active ? ' on' : ''}${open ? ' open' : ''}">${o.btn}<button class="pick-i" data-act="pickInfo" data-k="${esc(key)}" aria-label="Ver descrição" aria-expanded="${open}">${icon('info')}</button></div>`
+    + (open ? `<div class="pick-drawer" data-drawer="${esc(key)}">${o.info}<div class="pd-foot">${choose}<button class="mini ghost" data-act="pickInfo" data-k="${esc(key)}">Fechar ▴</button></div></div>` : '');
+}
+ACT.pickInfo = el => {
+  const k = el.dataset.k;
+  S.ui.info = S.ui.info === k ? '' : k;
+  render();
+  const dr = S.ui.info && $(`#content [data-drawer="${CSS.escape(S.ui.info)}"]`);
+  if (dr) { const r = dr.getBoundingClientRect(); if (r.bottom > innerHeight - 70 || r.top < 0) dr.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  return false;
+};
 const spellChip = (s, extra = '') => `<span class="chip spell-chip" data-spell="${esc(s.n)}">${icon('magic')} ${esc(s.n)}${extra}</span>`;
 
 // ---------------------------------------------------------------- descrições (tooltips) de raças, classes, talentos, armas e armaduras
@@ -80,8 +99,9 @@ TABS.origem = { label: 'Origem', icon: 'scroll', render(c, d) {
   const groups = [...RACE_GROUPS, ...new Set(RACES.map(x => x.group).filter(g => !RACE_GROUPS.includes(g)))];
   const raceBtn = x => {
     const asi = x.asiFlex ? '+2 e +1 livres' : (Object.keys(x.asi || {}).length === 6 ? '+1 em tudo' : asiLine(x.asi)) + (x.asiChoice ? ' + escolha' : '');
-    return `<button class="pick ${x.id === c.race ? 'active' : ''}" data-act="race" data-id="${x.id}"${tip(raceTip(x))}>
-      ${icon(raceIcon(x.id))}<span><b>${esc(x.name)}</b><small>${esc(asi || '—')}</small></span>${srcTag(x.src)}</button>`;
+    return pickCell({ kind: 'race', id: x.id, act: 'race', active: x.id === c.race, info: raceTip(x),
+      btn: `<button class="pick ${x.id === c.race ? 'active' : ''}" data-act="race" data-id="${x.id}"${tip(raceTip(x))}>
+      ${icon(raceIcon(x.id))}<span><b>${esc(x.name)}</b><small>${esc(asi || '—')}</small></span>${srcTag(x.src)}</button>` });
   };
   const slots = raceBonusSlots(c, rp);
   const slotHtml = slots.map((s, i) => {
@@ -149,11 +169,12 @@ TABS.origem = { label: 'Origem', icon: 'scroll', render(c, d) {
 
   <div class="card" data-sec="bg">
     <h2>${icon('bg')} Antecedente</h2>
-    <p class="muted small">O antecedente diz quem você era antes de se aventurar e dá duas perícias. Passe o mouse para ver os detalhes.</p>
+    <p class="muted small">O antecedente diz quem você era antes de se aventurar e dá duas perícias. Toque no ⓘ (ou passe o mouse) para ver os detalhes.</p>
     <div class="grid-pick small-pick">
-      ${BACKGROUNDS.map(b => `<button class="pick ${c.bg === b.id ? 'active' : ''}" data-act="bg" data-id="${b.id}"${tip(tipBox(esc(b.name), esc(SOURCES[b.src] || b.src), esc(b.desc) + '<br><br><b>Perícias:</b> ' + ([...(b.skills || []).map(s => SKILL_NAME[s]), b.skillChoice ? `escolha ${b.skillChoice.n}` : ''].filter(Boolean).join(', ')) + '<br><b>' + esc(b.feature[0]) + ':</b> ' + esc(b.feature[1])))}>
-        <span><b>${esc(b.name)}</b><small>${(b.skills || []).map(s => SKILL_NAME[s]).join(', ') || 'perícias à escolha'}</small></span>${srcTag(b.src)}</button>`).join('')}
-      <button class="pick ${c.bg === 'outro' ? 'active' : ''}" data-act="bg" data-id="outro"><span><b>Outro…</b><small>digite o nome e escolha 2 perícias</small></span></button>
+      ${BACKGROUNDS.map(b => { const info = tipBox(esc(b.name), esc(SOURCES[b.src] || b.src), esc(b.desc) + '<br><br><b>Perícias:</b> ' + ([...(b.skills || []).map(s => SKILL_NAME[s]), b.skillChoice ? `escolha ${b.skillChoice.n}` : ''].filter(Boolean).join(', ')) + '<br><b>' + esc(b.feature[0]) + ':</b> ' + esc(b.feature[1]));
+        return pickCell({ kind: 'bg', id: b.id, act: 'bg', active: c.bg === b.id, info, btn: `<button class="pick ${c.bg === b.id ? 'active' : ''}" data-act="bg" data-id="${b.id}"${tip(info)}>
+        <span><b>${esc(b.name)}</b><small>${(b.skills || []).map(s => SKILL_NAME[s]).join(', ') || 'perícias à escolha'}</small></span>${srcTag(b.src)}</button>` }); }).join('')}
+      <div class="pick-cell${c.bg === 'outro' ? ' on' : ''}"><button class="pick ${c.bg === 'outro' ? 'active' : ''}" data-act="bg" data-id="outro"><span><b>Outro…</b><small>digite o nome e escolha 2 perícias</small></span></button></div>
     </div>
     ${bg ? `<div class="detail">
       ${bg.custom ? `<div class="row"><div><label>Nome do antecedente</label><input data-text="bgCustom" value="${esc(c.bgCustom)}" placeholder="Ex.: Caçador de vampiros"></div></div>` : `<h3>${esc(bg.name)} ${srcTag(bg.src)}</h3><p class="muted">${esc(bg.desc)}</p>`}
@@ -200,8 +221,9 @@ TABS.classe = { label: 'Classe', icon: 'sword', render(c, d) {
   return `
   <div class="card">
     <h2>${icon('sword')} Classe</h2>
-    <div class="grid-pick">${CLASSES.map(x => `<button class="pick cls ${x.id === c.cls ? 'active' : ''}" style="--cls:${x.color || '#d9a441'}" data-act="cls" data-id="${x.id}"${tip(classTip(x))}>
-      ${icon(x.icon || x.id)}<span><b>${esc(x.name)}</b><small>d${x.hd} · ${esc(x.primary)}</small></span>${srcTag(x.src)}</button>`).join('')}</div>
+    <div class="grid-pick">${CLASSES.map(x => pickCell({ kind: 'cls', id: x.id, act: 'cls', active: x.id === c.cls, info: classTip(x),
+      btn: `<button class="pick cls ${x.id === c.cls ? 'active' : ''}" style="--cls:${x.color || '#d9a441'}" data-act="cls" data-id="${x.id}"${tip(classTip(x))}>
+      ${icon(x.icon || x.id)}<span><b>${esc(x.name)}</b><small>d${x.hd} · ${esc(x.primary)}</small></span>${srcTag(x.src)}</button>` })).join('')}</div>
     <div class="detail">
       <h3>${icon(k.icon || k.id)} ${esc(k.name)} ${lore.papel ? `<span class="tag sub">${esc(lore.papel)}</span>` : ''}${lore.dif ? `<span class="tag"${tipText('Dificuldade', 'Quanto a classe exige de quem joga: quantidade de escolhas, recursos para administrar e regras para lembrar.')}>${esc(lore.dif)}</span>` : ''}</h3>
       <p class="lore">${esc(k.desc || '')}</p>
@@ -229,9 +251,10 @@ TABS.classe = { label: 'Classe', icon: 'sword', render(c, d) {
 
   <div class="card" data-sec="sub">
     <h2>${icon('crown')} ${esc(k.subclassType)}</h2>
-    ${d.L < k.subclassLevel ? `<p class="muted">Você escolhe no <b>${ordinal(k.subclassLevel)} nível</b>. Passe o mouse para conhecer as opções:</p>` : !d.sc ? '<p class="warn">Escolha uma opção:</p>' : ''}
-    <div class="grid-pick sub-pick">${subs.map(s => `<button class="pick ${c.subclass === s.id && d.sc ? 'active' : ''}" ${d.L < k.subclassLevel ? 'disabled' : ''} data-act="subclass" data-id="${s.id}"${tip(subclassTip(s))}>
-      <span><b>${esc(s.name)}</b><small>${esc(s.desc)}</small></span>${srcTag(s.src)}</button>`).join('') || '<p class="muted">Nenhuma opção cadastrada.</p>'}</div>
+    ${d.L < k.subclassLevel ? `<p class="muted">Você escolhe no <b>${ordinal(k.subclassLevel)} nível</b>. Toque no ⓘ (ou passe o mouse) para conhecer as opções:</p>` : !d.sc ? '<p class="warn">Escolha uma opção:</p>' : ''}
+    <div class="grid-pick sub-pick">${subs.map(s => pickCell({ kind: 'sub', id: s.id, act: 'subclass', active: c.subclass === s.id && !!d.sc, disabled: d.L < k.subclassLevel, why: `Escolha no ${ordinal(k.subclassLevel)} nível.`, info: subclassTip(s),
+      btn: `<button class="pick ${c.subclass === s.id && d.sc ? 'active' : ''}" ${d.L < k.subclassLevel ? 'disabled' : ''} data-act="subclass" data-id="${s.id}"${tip(subclassTip(s))}>
+      <span><b>${esc(s.name)}</b><small>${esc(s.desc)}</small></span>${srcTag(s.src)}</button>` })).join('') || '<p class="muted">Nenhuma opção cadastrada.</p>'}</div>
   </div>
 
   ${d.groups.map((g, gi) => `<div class="card" data-sec="grp${gi}">

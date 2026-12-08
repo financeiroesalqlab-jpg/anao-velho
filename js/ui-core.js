@@ -1,6 +1,6 @@
 // Núcleo da interface: estado, ícones, tooltips, dados, barra lateral e moldura do personagem.
 'use strict';
-const APP_VERSION = '2.10.0';   // atualizar junto com package.json
+const APP_VERSION = '2.11.0';   // atualizar junto com package.json
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -23,14 +23,21 @@ function loadState() {
   }
   S = { chars: (raw.chars || []).map(migrateChar), advs: raw.advs || [],
     ui: Object.assign({ view: 'char', char: null, adv: null, tab: 'origem', dockTab: 'ficha', rollMode: 'normal' }, raw.ui) };
-  if (!S.chars.length) S.chars.push(newDraft());
-  if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = S.chars[0].id;
+  if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = S.chars.length ? S.chars[0].id : null;
   if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
+  if (!S.chars.length) S.ui.view = 'home';
   draftStartTab();
+}
+// a ficha aberta sumiu (excluída, apagada pelo mestre…): vai para outra ficha própria ou para o Início
+function fixView() {
+  if (S.chars.some(c => c.id === S.ui.char)) return;
+  const next = S.chars.find(x => ownChar(x) && !x.npc && !x.draft) || (isAdmin() ? S.chars[0] : null);
+  if (next) S.ui.char = next.id;
+  else { S.ui.char = null; if (S.ui.view === 'char') S.ui.view = 'home'; }
 }
 // ficha ainda em criação (ex.: primeiro login) abre nos passos de criação, não em "Em jogo"
 function draftStartTab() {
-  const c = S.chars.find(x => x.id === S.ui.char);
+  const c = S && S.chars.find(x => x.id === S.ui.char);
   if (S.ui.view === 'char' && c && c.draft && !draftSteps(calc(c), c).includes(S.ui.tab)) S.ui.tab = 'origem';
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
@@ -292,16 +299,17 @@ function renderSide() {
   const c0 = cur();
   const charLi = c => {
     const k = getClass(c), rp = raceProps(c);
-    return `<li data-act="selChar" data-id="${c.id}" class="${S.ui.view === 'char' && c === c0 ? 'active' : ''}${c.npc ? ' npc' : ''}" style="--cls:${k.color || '#d9a441'}">
-          <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${peekOnly(c) ? (c.npc ? 'NPC' : 'Jogador' + ownerTag(c)) : `${esc(rp.name)} · ${esc(k.name)} ${c.level}${c.npc ? '' : ownerTag(c)}`}</small></span></li>`;
+    return `<li data-act="selChar" data-id="${c.id}" class="${S.ui.view === 'char' && c === c0 ? 'active' : ''}${c.npc ? ' npc' : ''}${c.draft ? ' is-draft' : ''}" style="--cls:${k.color || '#d9a441'}">
+          <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${peekOnly(c) ? (c.npc ? 'NPC' : 'Jogador' + ownerTag(c)) : c.draft ? `<em class="draft-mini">em criação</em> ${esc(k.name)}${ownerTag(c)}` : `${esc(rp.name)} · ${esc(k.name)} ${c.level}${c.npc ? '' : ownerTag(c)}`}</small></span></li>`;
   };
   const pcs = S.chars.filter(c => !c.npc), npcs = S.chars.filter(c => c.npc);
   $('#side').innerHTML = `
     <div class="brand">${icon(CLOUD ? 'r_anao' : 'bat', 'brand-ic')}<div><b>${CLOUD ? 'Anão Velho' : 'Forja de Heróis'}</b><small>${CLOUD ? (isAdmin() ? 'Mestre' : 'D&amp;D 5ª edição') : '5ª edição'}</small></div></div>
     <div class="side-scroll">
+      <button class="side-home${S.ui.view === 'home' ? ' active' : ''}" data-act="goHome">${icon('castle')} Início</button>
       <h3>${icon('person')} Personagens</h3>
       <ul class="side-list">${pcs.map(charLi).join('')}</ul>
-      <button class="ghost wide" data-act="newChar">+ Novo personagem</button>
+      <button class="ghost wide" data-act="newChar">+ Criar personagem</button>
       ${!CLOUD || isAdmin() ? `<h3${CLOUD ? tipText('NPCs', 'Fichas completas de NPCs. Só o mestre vê: elas nunca vão para os jogadores, mesmo quando colocadas num capítulo da campanha.') : ''}>${icon('ghost')} NPCs</h3>
       <ul class="side-list">${npcs.map(charLi).join('')}</ul>
       <button class="ghost wide" data-act="newNpc">+ Novo NPC</button>` : ''}
@@ -403,13 +411,92 @@ function draftBar(c, d, pend) {
   const count = t => pend.filter(p => p.tab === t).length;
   const prev = steps[i - 1], next = steps[i + 1];
   return `<div class="card draft-bar">
-    <div class="draft-steps">${steps.map((t, j) => `<button class="chip${t === S.ui.tab ? ' on' : ''}${count(t) ? ' need' : ' done'}" data-act="goTab" data-tab="${t}">${j + 1}. ${esc(TABS[t].label)} ${count(t) ? `<em>${count(t)}</em>` : '✓'}</button>`).join('')}</div>
+    <p class="draft-pos"><b>Passo ${i + 1} de ${steps.length}</b> · ${esc(TABS[S.ui.tab].label)}</p>
     ${pend.length ? `<p class="muted small">Faltam ${pend.length} escolha(s) no total.${count(S.ui.tab) ? ' Os quadros marcados nesta aba precisam de atenção.' : ''}</p>` : '<p class="ok-txt">Tudo escolhido! Confira e clique em <b>Criar ficha</b>.</p>'}
     <div class="draft-nav">${prev ? `<button class="ghost" data-act="goTab" data-tab="${prev}">← ${esc(TABS[prev].label)}</button>` : '<span></span>'}
       ${next ? `<button class="${count(S.ui.tab) ? 'ghost' : 'primary'}" data-act="goTab" data-tab="${next}">Próximo: ${esc(TABS[next].label)} →</button>` : ''}
       ${!next || !pend.length ? `<button class="primary create" data-act="createChar">✓ Criar ficha</button>` : ''}</div>
   </div>`;
 }
+// faixa no topo da ficha em criação: diz que é rascunho, mostra o progresso e o status de gravação
+function draftBanner(c, d, pend) {
+  if (!c.draft) return '';
+  const steps = draftSteps(d, c), done = steps.filter(t => !pend.some(p => p.tab === t)).length;
+  const saved = CLOUD && typeof Cloud !== 'undefined' && Cloud.started ? `<span id="draftSaved" class="cloud-status ${Cloud.statusCls || ''}">${esc(Cloud.status || 'Salvo ✓')}</span>` : '<span class="cloud-status ok">Salvo neste aparelho</span>';
+  return `<div class="draft-banner">
+    <div class="db-top">${icon('anvil')}<b>Personagem em criação</b>${saved}</div>
+    <div class="db-prog"><i style="width:${Math.round(done / steps.length * 100)}%"></i></div>
+    <p>${done} de ${steps.length} passos completos. Tudo é salvo sozinho como rascunho; para jogar, termine com <b>Criar ficha</b>.</p>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- aviso ao sair de uma ficha inacabada
+const LEAVE_ACTS = new Set(['selChar', 'selAdv', 'newChar', 'newNpc', 'goHome', 'joinCamp', 'logout', 'newAdv']);
+const LEAVE = { el: null, act: '', skip: false };
+function leaveGuard(el, act) {
+  if (LEAVE.skip || !LEAVE_ACTS.has(act) || S.ui.view !== 'char') return false;
+  const c = S.chars.find(x => x.id === S.ui.char);
+  if (!c || !c.draft || c.npc || peekOnly(c) || (CLOUD && isAdmin() && !ownChar(c))) return false;
+  if (act === 'selChar' && el.dataset.id === c.id) return false;
+  const pend = pending(c, calc(c));
+  LEAVE.el = el; LEAVE.act = act;
+  openModal(`<h2>${icon('anvil')} ${esc(c.name || 'Seu personagem')} está inacabado</h2>
+    <p>Você ainda não clicou em <b>Criar ficha</b>.${pend.length ? ` Falta${pend.length > 1 ? 'm' : ''} <b>${pend.length}</b> escolha${pend.length > 1 ? 's' : ''}.` : ' Já está tudo escolhido: só falta confirmar.'}</p>
+    <p class="muted small">Nada se perde: o rascunho fica guardado e aparece em <b>Início → Continuar criação</b>. Mas ele só vira ficha de jogo (para usar na campanha) depois de <b>Criar ficha</b>.</p>
+    <div class="foot">
+      <button class="ghost" data-act="leaveGo">Sair e terminar depois</button>
+      ${pend.length ? '<button class="primary" data-act="closeModal">Continuar criando</button>' : '<button class="primary" data-act="createChar">✓ Criar ficha agora</button>'}
+    </div>`);
+  return true;
+}
+ACT.leaveGo = (el, c, ev) => {
+  const { el: src, act } = LEAVE;
+  LEAVE.el = null;
+  closeModal();
+  if (!src || !ACT[act]) return false;
+  LEAVE.skip = true;
+  try { return ACT[act](src, cur(), ev); } finally { LEAVE.skip = false; }
+};
+ACT.goHome = () => { S.ui.view = 'home'; };
+
+// ---------------------------------------------------------------- Início (primeira tela depois do login)
+function renderHome() {
+  lastView = 'home';
+  const me = CLOUD && typeof Cloud !== 'undefined' && Cloud.started ? (Cloud.profile.name || '').split(' ')[0] : '';
+  const mine = S.chars.filter(c => !c.npc && ownChar(c));
+  const drafts = mine.filter(c => c.draft), ready = mine.filter(c => !c.draft);
+  const card = c => {
+    const d = calc(c), k = d.k, pend = pending(c, d);
+    const steps = c.draft ? draftSteps(d, c) : [], done = steps.filter(t => !pend.some(p => p.tab === t)).length;
+    return `<button class="home-char${c.draft ? ' draft' : ''}" data-act="selChar" data-id="${c.id}" style="--cls:${k.color || '#d9a441'}">
+      <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span>
+      <span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${esc(d.rp.name)} · ${esc(k.name)} ${c.level}</small>
+        ${c.draft ? `<span class="db-prog"><i style="width:${Math.round(done / steps.length * 100)}%"></i></span><small>${done} de ${steps.length} passos${pend.length ? ` · faltam ${pend.length} escolha(s)` : ' · pronto para criar'}</small>` : ''}</span>
+      <em class="home-go">${c.draft ? 'Continuar →' : 'Abrir →'}</em></button>`;
+  };
+  const first = !mine.length;
+  const steps = ['Origem: nome, raça e antecedente', 'Classe', 'Atributos', 'Perícias', 'Magias (se a classe tiver)', 'Equipamento'];
+  $('#main').innerHTML = `<div class="home">
+    <div class="card home-hero">
+      ${icon(CLOUD ? 'r_anao' : 'bat', 'home-ic')}
+      <h1>${me ? `Bem-vindo, ${esc(me)}!` : 'Bem-vindo!'}</h1>
+      <p class="muted">${first ? 'Você ainda não tem personagem. Vamos criar o seu, passo a passo.' : drafts.length ? `Você tem ${drafts.length > 1 ? drafts.length + ' personagens' : 'um personagem'} em criação.` : 'Escolha um personagem para abrir ou crie outro.'}</p>
+      <div class="home-cta">
+        ${drafts.length ? `<button class="primary big" data-act="selChar" data-id="${drafts[drafts.length - 1].id}">${icon('anvil')} Continuar a criação${drafts[drafts.length - 1].name ? ' de ' + esc(drafts[drafts.length - 1].name) : ''}</button>
+          <button class="ghost" data-act="newChar">+ Criar outro personagem</button>`
+        : `<button class="primary big" data-act="newChar">${icon('anvil')} Criar personagem</button>`}
+      </div>
+    </div>
+    ${drafts.length ? `<div class="card"><h2>${icon('anvil')} Em criação</h2><p class="muted small">Rascunhos salvos. Só viram ficha de jogo depois de <b>Criar ficha</b>.</p><div class="home-list">${drafts.map(card).join('')}</div></div>` : ''}
+    ${ready.length ? `<div class="card"><h2>${icon('person')} Seus personagens</h2><div class="home-list">${ready.map(card).join('')}</div></div>` : ''}
+    ${first || drafts.length ? `<div class="card"><h2>${icon('scroll')} Como funciona</h2><ol class="home-steps">${steps.map(s => `<li>${s}</li>`).join('')}</ol>
+      <p class="muted small">Toque no <b>ⓘ</b> ao lado de raças, classes e antecedentes para ler a descrição antes de escolher. No fim, toque em <b>Criar ficha</b>${CLOUD && !isAdmin() ? ' e depois entre na campanha com o código que o mestre passar' : ''}.</p></div>` : ''}
+    ${S.advs.length ? `<div class="card"><h2>${icon('map')} ${CLOUD ? 'Campanhas' : 'Aventuras'}</h2><div class="home-list">${S.advs.map(a => `<button class="home-char" data-act="selAdv" data-id="${a.id}" style="--cls:#b3283a"><span class="badge${a.image ? ' has-img' : ''}">${advPic(a)}</span><span class="li-txt"><b>${esc(a.name)}</b><small>${a.members.length} personagem(ns)</small></span><em class="home-go">Abrir →</em></button>`).join('')}</div></div>`
+      : CLOUD && !isAdmin() && ready.length ? `<div class="card"><h2>${icon('map')} Campanha</h2><p class="muted">Peça ao mestre o código de convite.</p><button data-act="joinCamp">+ Entrar numa campanha</button></div>` : ''}
+  </div>`;
+  $('#main').scrollTop = 0;
+}
+
 // destaca os quadros da aba atual que têm pendência
 function markNeeds(pend) {
   const by = {};
@@ -445,8 +532,15 @@ function renderChar() {
   const old = scroller();
   const scroll = old && lastView === key ? old.scrollTop : 0;
   lastView = key;
-  $('#main').innerHTML = charHeader(c, d) + playBanner(c) + pendPanel(pend) +
-    `<nav class="tabs">${Object.entries(TABS).filter(([id]) => id !== 'magias' || magic).map(([id, t]) => `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}"${tipText(t.label, (TAB_DESC[id] || '') + (pc(id) ? ` — ${pc(id)} pendência(s) aqui.` : ''))}>${icon(t.icon)}<span>${t.label}</span>${pc(id) ? `<em class="tab-dot">${pc(id)}</em>` : ''}</button>`).join('')}</nav>
+  // em criação, as abas viram os passos numerados (as abas de jogo aparecem depois de "Criar ficha")
+  const steps = c.draft ? draftSteps(d, c) : null;
+  const tabBtn = ([id, t]) => {
+    const n = steps ? steps.indexOf(id) + 1 : 0;
+    return `<button data-act="goTab" data-tab="${id}" class="${id === S.ui.tab ? 'active' : ''}${steps ? (pc(id) ? ' step need' : ' step done') : ''}"${tipText(t.label, (TAB_DESC[id] || '') + (pc(id) ? ` — ${pc(id)} pendência(s) aqui.` : ''))}>${steps ? `<i class="step-n">${pc(id) ? n : '✓'}</i>` : icon(t.icon)}<span>${t.label}</span>${pc(id) ? `<em class="tab-dot">${pc(id)}</em>` : ''}</button>`;
+  };
+  if (c.draft && !steps.includes(S.ui.tab)) S.ui.tab = 'origem';
+  $('#main').innerHTML = charHeader(c, d) + playBanner(c) + draftBanner(c, d, pend) + pendPanel(pend) +
+    `<nav class="tabs${steps ? ' steps' : ''}">${Object.entries(TABS).filter(([id]) => (steps ? steps.includes(id) : id !== 'magias' || magic)).map(tabBtn).join('')}</nav>
      <section id="content" class="tab-${S.ui.tab}">${baseBar(c)}${TABS[S.ui.tab].render(c, d)}${draftBar(c, d, pend)}</section>`;
   markNeeds(pend);
   markBaseLock(c);
@@ -540,6 +634,12 @@ const narrow = () => matchMedia('(max-width: 860px)').matches;
 function renderTopbar() {
   const el = $('#topbar');
   if (!el) return;
+  if (S.ui.view === 'home' || !cur()) {
+    el.innerHTML = `<button class="tb-btn tb-menu" data-act="drawer" data-d="side" aria-label="Personagens e campanhas">${icon('person')}<span>Fichas</span></button>
+      <div class="tb-title" data-act="drawer" data-d="side"><span class="badge">${icon(CLOUD ? 'r_anao' : 'bat')}</span><span class="li-txt"><b>Início</b><small>${CLOUD ? 'Anão Velho' : 'Forja de Heróis'}</small></span></div>
+      <button class="tb-btn tb-dice" data-act="drawer" data-d="dock" aria-label="Dados">${icon('d20')}<span>Dados</span></button>`;
+    return;
+  }
   const adv = S.ui.view === 'adv' ? curAdv() : null, c = adv ? null : cur();
   const title = adv ? adv.name : (c.name || 'Sem nome');
   const sub = adv ? (CLOUD ? 'Campanha' : 'Aventura') : peekOnly(c) ? 'Ficha de outro jogador' : `${raceProps(c).name} · ${getClass(c).name} ${c.level}`;
@@ -554,12 +654,14 @@ function render() {
   const restore = keepState();
   TIPS = [];
   hideTip();
-  renderTopbar();
   if (S.ui.view === 'adv' && !curAdv()) S.ui.view = 'char';
+  if (S.ui.view === 'char') fixView();
+  if (S.ui.view === 'char' && !cur()) S.ui.view = 'home';
+  renderTopbar();
   if (typeof renderBottombar === 'function') renderBottombar();
   renderSide();
   let d = null;
-  if (S.ui.view === 'adv') renderAdventure(); else d = renderChar();
+  if (S.ui.view === 'home') renderHome(); else if (S.ui.view === 'adv') renderAdventure(); else d = renderChar();
   renderDock(d);
   restore();
   cloudAfterRender();
