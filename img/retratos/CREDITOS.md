@@ -1,5 +1,5 @@
 # Retratos de NPC
 
-Recortes de pinturas em domínio público (Wikimedia Commons): Adriaen Brouwer (osvaldo), Lucas Cranach, o Jovem (boris), Frans Hals (tiberio), Jan Sanders van Hemessen (zuleica), Ivan Khrutsky (berta), Naftel (lina), August von Pettenkofen (luvash), Eckenfelder (mirela), William-Adolphe Bouguereau (arabelle), Franz Streitt (dorin), Vincent van Gogh (vasile), Gustave Doré (lobo).
+Gerados por IA no Replicate (modelo Flux Schnell, black-forest-labs) em 19/12/2026 e recortados em 360×360: arabelle, berta, boris, dita, dorin, geralt, lina, lobo (o Fome), luvash, mirela, osvaldo, raba, tiberio, vasile, zuleica.
 
-Gerado por IA (Pollinations, modelo sana, 19/12/2026): dita.
+Substituem os recortes anteriores de pinturas em domínio público (Wikimedia Commons) e a Dita gerada no Pollinations, que ficam no histórico do git.
