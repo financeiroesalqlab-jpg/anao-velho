@@ -49,7 +49,7 @@ function showSceneModal(a) {
 // divisões da campanha (capítulos ou locais) com as fichas que aparecem em cada uma
 function partsCard(a) {
   const adm = isAdmin(), parts = a.parts || [];
-  if (!adm && !parts.length) return '';
+  if (!adm) return '';   // capítulos e locais: só o mestre vê
   const open = id => (S.ui.partOpen || {})[id] !== false;
   const chip = (p, c) => {
     const k = getClass(c);
@@ -70,13 +70,13 @@ function partsCard(a) {
         ${adm ? `<span class="part-tools"><button class="mini" data-act="advPartMove" data-pid="${p.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button class="mini" data-act="advPartMove" data-pid="${p.id}" data-d="1" ${i === parts.length - 1 ? 'disabled' : ''} aria-label="Descer">↓</button><button class="mini danger" data-act="advPartRemove" data-pid="${p.id}" aria-label="Excluir divisão">✕</button></span>` : ''}</div>
       ${o ? `<div class="part-body">
         <div class="part-chips">${sheets.map(c => chip(p, c)).join('') || '<span class="muted small">Nenhuma ficha aqui ainda.</span>'}</div>
-        ${adm ? addSel(p) : ''}
+        ${adm ? `<div class="row">${addSel(p)}${advMembers(a).some(c => !p.refs.includes(c.id)) ? `<button class="mini" data-act="advPartGroup" data-pid="${p.id}"${tipText('Adicionar o grupo', 'Coloca aqui todos os personagens dos jogadores desta campanha. Depois é só usar Iniciativa para rolar a de todos de uma vez.')}>${icon('init')} + Grupo</button>` : ''}</div>` : ''}
         ${adm ? `<textarea data-ptext="notes" data-pid="${p.id}" placeholder="Anotações do mestre sobre ${isLoc ? 'este local' : 'este capítulo'} (só você vê)…">${esc(p.notes || '')}</textarea>` : ''}
       </div>` : ''}
     </div>`;
   };
   return `<div class="card parts-card"><h2>${icon('book')} Capítulos e locais</h2>
-    ${adm ? `<p class="muted small">Divida a campanha em capítulos ou locais e coloque em cada um as fichas (personagens e NPCs) que aparecem ali.${CLOUD ? ' Os jogadores veem as divisões e as fichas dos personagens; as fichas de NPC e as anotações continuam só suas. Para mostrar um texto aos jogadores, use o Diário.' : ''}</p>
+    ${adm ? `<p class="muted small">Divida a campanha em capítulos ou locais e coloque em cada um as fichas (personagens e NPCs) que aparecem ali.${CLOUD ? ' Os jogadores não veem esta lista: capítulos, fichas e anotações são só seus. Para mostrar um texto aos jogadores, use o Diário.' : ''}</p>
     <form class="expr part-form" data-form="advPartNew"><input name="name" placeholder="Ex.: Capítulo 1 — Vila de Barovia" autocomplete="off"><select name="kind"><option value="cap">Capítulo</option><option value="local">Local</option></select><button>Criar</button></form>` : ''}
     ${parts.map(block).join('') || '<p class="muted small">Nenhuma divisão ainda.</p>'}
   </div>`;
@@ -239,6 +239,13 @@ Object.assign(ACT, {
   sceneGo(el) { closeModal(); S.ui.view = 'adv'; S.ui.adv = el.dataset.id; },
   partToggle(el) { S.ui.partOpen = S.ui.partOpen || {}; const id = el.dataset.pid; S.ui.partOpen[id] = S.ui.partOpen[id] === false; render(); return false; },
   advPartDel(el) { const p = (curAdv().parts || []).find(x => x.id === el.dataset.pid); if (p) p.refs = p.refs.filter(id => id !== el.dataset.id); },
+  advPartGroup(el) {
+    const a = curAdv(), p = (a.parts || []).find(x => x.id === el.dataset.pid);
+    const add = p ? advMembers(a).filter(c => !p.refs.includes(c.id)) : [];
+    if (!add.length) { toast('O grupo todo já está aqui.'); return false; }
+    add.forEach(c => p.refs.push(c.id));
+    toast(`${add.length} personagem(ns) do grupo em "${p.name}".`);
+  },
   advPartMove(el) { const ps = curAdv().parts || [], i = ps.findIndex(x => x.id === el.dataset.pid), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= ps.length) return false; [ps[i], ps[j]] = [ps[j], ps[i]]; },
   advPartRemove(el) {
     const a = curAdv(), p = (a.parts || []).find(x => x.id === el.dataset.pid);

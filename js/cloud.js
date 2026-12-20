@@ -36,7 +36,7 @@ function advSplit(a) {
   if (!Cloud.secOk) return { pub, sec: null };
   const sec = { notes: pub.notes || '', partNotes: {}, journal: [], maps: [], marks: {}, reqDc: null };
   pub.notes = '';
-  pub.parts = (pub.parts || []).map(p => { if (p.notes) sec.partNotes[p.id] = p.notes; return Object.assign({}, p, { notes: '' }); });
+  sec.parts = pub.parts || []; pub.parts = [];   // capítulos e locais: só o mestre vê (nomes, fichas e anotações)
   const jr = pub.journal || [];
   sec.journal = jr.filter(j => !j.shared); pub.journal = jr.filter(j => j.shared);
   const maps = pub.maps || [];
@@ -54,7 +54,8 @@ function advSplit(a) {
 function advMerge(a, sec) {
   if (!sec) return a;
   if (sec.notes) a.notes = sec.notes;
-  (a.parts || []).forEach(p => { if (sec.partNotes && sec.partNotes[p.id]) p.notes = sec.partNotes[p.id]; });
+  if (Array.isArray(sec.parts)) a.parts = sec.parts;   // a partir da 2.13 os capítulos ficam só nos segredos
+  else (a.parts || []).forEach(p => { if (sec.partNotes && sec.partNotes[p.id]) p.notes = sec.partNotes[p.id]; });   // dados antigos
   a.journal = (a.journal || []).concat(sec.journal || []).sort((x, y) => x.at - y.at);
   a.maps = (a.maps || []).concat(sec.maps || []).sort((x, y) => x.at - y.at);
   a.maps.forEach(m => { const hid = (sec.marks || {})[m.id]; if (hid) m.marks = (m.marks || []).concat(hid); });
@@ -288,13 +289,14 @@ async function cloudPush() {
         if (Cloud.synced.a[a.id] !== snap) rows.push({ row: { id: a.id, name: a.name, code: a.code, data: pub }, snap });
         if (sec && Cloud.synced.s[a.id] !== stable(sec)) secs.push({ row: { campaign_id: a.id, data: sec, updated_at: new Date().toISOString() }, sec });
       }
+      // segredos primeiro: se falharem, a parte pública não é gravada sem eles (capítulos não se perdem)
+      if (secs.length) {
+        const { error } = await sb.from('campaign_secrets').upsert(secs.map(x => x.row));
+        if (error) { errors.push(error); rows.length = 0; } else secs.forEach(x => { Cloud.secrets[x.row.campaign_id] = x.sec; Cloud.synced.s[x.row.campaign_id] = stable(x.sec); });
+      }
       if (rows.length) {
         const { error } = await sb.from('campaigns').upsert(rows.map(x => x.row));
         if (error) errors.push(error); else rows.forEach(x => { Cloud.synced.a[x.row.id] = x.snap; });
-      }
-      if (secs.length) {
-        const { error } = await sb.from('campaign_secrets').upsert(secs.map(x => x.row));
-        if (error) errors.push(error); else secs.forEach(x => { Cloud.secrets[x.row.campaign_id] = x.sec; Cloud.synced.s[x.row.campaign_id] = stable(x.sec); });
       }
     }
     // 2) personagens
