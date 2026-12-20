@@ -203,20 +203,24 @@ async function cloudStart(user) {
 
 async function cloudLoad() {
   const sb = Cloud.sb;
-  const [pr, ch, ca, pl] = await Promise.all([
+  // tudo numa leva só (antes eram 4 idas e voltas seguidas ao servidor, de 0,3 a 0,6 s cada)
+  const [pr, ch, ca, pl, se, ro, dc] = await Promise.all([
     sb.from('profiles').select('id,name,email,is_admin'),
     sb.from('characters').select('*').order('updated_at', { ascending: true }),
     sb.from('campaigns').select('*').order('created_at', { ascending: true }),
-    sb.from('campaign_players').select('*')
+    sb.from('campaign_players').select('*'),
+    sb.from('campaign_secrets').select('*'),   // só o mestre recebe algo (RLS); só é usado se for mestre
+    sb.from('rolls').select('*').order('created_at', { ascending: false }).limit(300),
+    sb.from('documents').select('*').order('created_at', { ascending: true })
   ]);
   for (const r of [pr, ch, ca, pl]) if (r.error) throw r.error;
   Cloud.secrets = {}; Cloud.secOk = false;
   if ((pr.data.find(p => p.id === Cloud.user.id) || {}).is_admin) {
-    const se = await sb.from('campaign_secrets').select('*');
     Cloud.secOk = !se.error;
     if (!se.error) se.data.forEach(r => { Cloud.secrets[r.campaign_id] = r.data; });
   }
-  const ro = await sb.from('rolls').select('*').order('created_at', { ascending: false }).limit(300);
+  Cloud.docsOk = !dc.error;
+  Cloud.docs = dc.error ? [] : dc.data;
   Cloud.rollsOk = !ro.error;
   Cloud.rolls = ro.error ? [] : ro.data;
   Cloud.profiles = Object.fromEntries(pr.data.map(p => [p.id, p]));
@@ -231,7 +235,6 @@ async function cloudLoad() {
   // sem rascunho automático: quem ainda não tem personagem começa no Início, com o botão "Criar personagem"
   if (!S.chars.some(c => c.id === S.ui.char)) S.ui.char = ((S.chars.find(c => ownChar(c) && !c.npc) || (isAdmin() ? S.chars[0] : null)) || {}).id || null;
   if (!TABS[S.ui.tab]) S.ui.tab = 'origem';
-  await loadDocs();
   if (S.ui.view === 'adv' && !S.advs.some(a => a.id === S.ui.adv)) S.ui.view = 'char';
   if (!isAdmin() && !S.chars.some(c => ownChar(c) && !c.npc && !c.draft)) S.ui.view = 'home';   // ainda sem ficha pronta
   if (S.ui.view === 'char' && !S.ui.char) S.ui.view = 'home';

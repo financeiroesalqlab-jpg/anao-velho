@@ -228,6 +228,7 @@ function mapCard(a) {
 
 let MAP_VH = { w: 0, h: 0 };   // maior altura vista nesta largura (ignora o teclado)
 function mapFit() {
+  if (!S) return;   // ainda carregando (ex.: tela de entrar)
   const full = !!S.ui.mapFull && S.ui.view === 'adv' && S.ui.advTab === 'mapa';
   document.body.classList.toggle('map-full', full);
   const st = $('.map-stage');
