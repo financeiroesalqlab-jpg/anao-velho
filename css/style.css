@@ -1386,3 +1386,19 @@ body.map-full.open-dock #scrim { display: block; inset: 0; z-index: 975; }
 .npc-box-head .npc-box-add { margin-left: auto; min-height: 22px; padding: 0 8px; font-size: 14px; }
 .npc-box-head .cnt + .npc-box-add { margin-left: auto; }
 .npc-box .side-list { margin: 0 4px 4px; }
+
+/* lista de armas (aba Equipamento) no celular em pé: cada arma vira um bloco, com o ✕ sempre visível */
+@media (max-width: 600px) {
+  .wtable, .wtable tbody { display: block; width: 100%; }
+  .wtable tr:first-child:has(th) { display: none; }
+  .wtable tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .wtable td { display: block; padding: 0; border: none; }
+  .wtable td:first-child { order: 1; flex: 1 1 calc(100% - 56px); min-width: 0; font-size: 16px; }
+  .wtable td.r { order: 2; flex: 0 0 auto; }
+  .wtable td:not(:first-child):not(.r) { order: 3; flex: 1 1 30%; }
+  .wtable td:not(:first-child):not(.r):empty { display: none; }
+  .wtable input:not([type=checkbox]), .wtable select { width: 100% !important; min-width: 0; }
+  .wtable label.inline { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .wtable input[type=checkbox] { width: 20px; height: 20px; min-width: 0; }
+  .wtable .mini.danger { min-width: 40px; min-height: 40px; }
+}
