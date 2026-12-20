@@ -242,7 +242,7 @@ async function cloudLoad() {
   draftStartTab();
 }
 function rowToChar(r) {
-  Cloud.meta[r.id] = { owner: r.owner, campaign_id: r.campaign_id, max_level: r.max_level };
+  Cloud.meta[r.id] = { owner: r.owner, campaign_id: r.campaign_id, max_level: r.max_level, at: r.updated_at };
   const c = migrateChar(Object.assign({}, r.data, { id: r.id }));
   Cloud.synced.c[r.id] = stable(c);
   return c;
@@ -320,12 +320,17 @@ async function cloudPush() {
           }
           continue;
         }
-        Cloud.meta[c.id] = { owner: data.owner, campaign_id: data.campaign_id, max_level: data.max_level };
+        Cloud.meta[c.id] = { owner: data.owner, campaign_id: data.campaign_id, max_level: data.max_level, at: data.updated_at };
       } else {
         const upd = adm ? { data: c, campaign_id: camp } : { data: c };
-        const { data, error } = await sb.from('characters').update(upd).eq('id', c.id).select().single();
+        // só grava se a ficha no servidor ainda for a versão que esta aba conhece (updated_at igual):
+        // assim uma aba antiga ou um aparelho que ficou dormindo não apaga o que foi feito depois em outro lugar
+        let q = sb.from('characters').update(upd).eq('id', c.id);
+        if (m.at) q = q.eq('updated_at', m.at);
+        const { data, error } = await q.select().maybeSingle();
         if (error) { errors.push(error); continue; }
-        Object.assign(Cloud.meta[c.id], { campaign_id: data.campaign_id, max_level: data.max_level });
+        if (!data) { await charConflict(c); continue; }
+        Object.assign(Cloud.meta[c.id], { campaign_id: data.campaign_id, max_level: data.max_level, at: data.updated_at });
       }
       Cloud.synced.c[c.id] = snap;
     }
@@ -370,6 +375,17 @@ function softRender() {
     render();
   }, 500);
 }
+// a ficha mudou no servidor depois que esta aba a carregou: fica a versão do servidor, a daqui não é gravada
+async function charConflict(c) {
+  const { data: r, error } = await Cloud.sb.from('characters').select('*').eq('id', c.id).maybeSingle();
+  if (error) return;
+  const i = S.chars.findIndex(x => x.id === c.id);
+  if (!r) { if (i >= 0) S.chars.splice(i, 1); delete Cloud.meta[c.id]; delete Cloud.synced.c[c.id]; fixView(); render(); return; }
+  const fresh = rowToChar(r);
+  if (i >= 0) S.chars[i] = fresh; else S.chars.push(fresh);
+  refreshMembers(); render();
+  toast(`A ficha "${fresh.name || c.name}" tinha uma versão mais nova (mudada em outra aba ou aparelho). Carreguei a mais nova; a mudança feita aqui agora há pouco não foi gravada.`);
+}
 function onRemoteChar(p) {
   if (p.eventType === 'DELETE') {
     const id = p.old && p.old.id;
@@ -384,7 +400,7 @@ function onRemoteChar(p) {
   const levelGranted = old && !isAdmin() && r.owner === Cloud.user.id && r.max_level > old.max_level;
   const c = migrateChar(Object.assign({}, r.data, { id: r.id }));
   const snap = stable(c);
-  Cloud.meta[r.id] = { owner: r.owner, campaign_id: r.campaign_id, max_level: r.max_level };
+  Cloud.meta[r.id] = { owner: r.owner, campaign_id: r.campaign_id, max_level: r.max_level, at: r.updated_at };
   if (Cloud.synced.c[r.id] !== snap) {
     const i = S.chars.findIndex(x => x.id === r.id);
     if (i >= 0) S.chars[i] = c; else S.chars.push(c);
