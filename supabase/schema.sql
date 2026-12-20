@@ -358,3 +358,19 @@ create trigger rolls_trim after insert on public.rolls for each row execute func
 do $$ begin
   begin alter publication supabase_realtime add table public.rolls; exception when others then null; end;
 end $$;
+
+-- ============================================================
+-- Histórico de fichas (aplicado em 20/12/2026, migração character_history)
+-- Cópia automática da ficha ANTES de: exclusão; gravação que encolhe a ficha para menos de 60%;
+-- e no máximo uma cópia periódica a cada 10 minutos. Até 50 cópias por ficha, por 90 dias.
+-- Só o mestre lê (RLS). Para restaurar: update characters set data = (select data from character_history where hid = N) where id = '...';
+-- ============================================================
+create table if not exists public.character_history (
+  hid bigint generated always as identity primary key,
+  char_id text not null, owner uuid, campaign_id text, data jsonb not null, max_level int,
+  reason text not null, saved_at timestamptz not null default now(), by_user uuid default auth.uid()
+);
+create index if not exists character_history_char_idx on public.character_history (char_id, saved_at desc);
+alter table public.character_history enable row level security;
+create policy history_admin_read on public.character_history for select to authenticated using (public.is_admin());
+-- função public.character_backup() e gatilho character_backup (after update or delete on characters): ver migração no Supabase

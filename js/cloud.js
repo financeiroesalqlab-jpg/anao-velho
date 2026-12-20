@@ -396,6 +396,12 @@ function onRemoteChar(p) {
     refreshMembers(); softRender(); return;
   }
   const r = p.new;
+  // ficha grande (retrato) passa do limite do tempo real: o aviso chega sem "data". Nunca montar ficha
+  // em branco com isso (era o que apagava fichas): busca a ficha completa no servidor e segue com ela.
+  if (!r || !r.data || typeof r.data !== 'object' || (p.errors && p.errors.length)) {
+    if (r && r.id) Cloud.sb.from('characters').select('*').eq('id', r.id).maybeSingle().then(({ data }) => { if (data) onRemoteChar({ eventType: 'UPDATE', new: data }); });
+    return;
+  }
   const old = Cloud.meta[r.id];
   const levelGranted = old && !isAdmin() && r.owner === Cloud.user.id && r.max_level > old.max_level;
   const c = migrateChar(Object.assign({}, r.data, { id: r.id }));
@@ -417,7 +423,12 @@ function onRemoteCamp(p) {
     softRender(); return;
   }
   const r = p.new;
-  const snap = stable({ name: r.name, code: r.code, data: r.data || {} });
+  // campanha grande (imagens, mapas) passa do limite do tempo real e chega sem "data": busca a linha completa
+  if (!r || !r.data || typeof r.data !== 'object' || (p.errors && p.errors.length)) {
+    if (r && r.id) Cloud.sb.from('campaigns').select('*').eq('id', r.id).maybeSingle().then(({ data }) => { if (data) onRemoteCamp({ eventType: 'UPDATE', new: data }); });
+    return;
+  }
+  const snap = stable({ name: r.name, code: r.code, data: r.data });
   if (Cloud.synced.a[r.id] === snap) return;
   const a = rowToAdv(r);
   const i = S.advs.findIndex(x => x.id === r.id);
