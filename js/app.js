@@ -43,9 +43,17 @@ Object.assign(ACT, {
       <div class="foot"><button class="ghost" data-act="closeModal">Cancelar</button></div>`);
     return false;
   },
-  newNpc() {
+  // seção NPCs da barra lateral: abrir/fechar tudo e as caixas por lugar (só muda a tela deste aparelho)
+  npcSec() { S.ui.npcOpen = S.ui.npcOpen === false; },
+  npcBox(el) { const g = el.dataset.g, cl = S.ui.npcClosed = S.ui.npcClosed || {}; if (cl[g]) delete cl[g]; else cl[g] = true; },
+  npcAll(el) {
+    S.ui.npcClosed = {};
+    if (el.dataset.v === 'close') { npcPlaces().forEach(p => { S.ui.npcClosed[p] = true; }); S.ui.npcClosed[NO_PLACE] = true; }
+  },
+  newNpc(el) {
     if (CLOUD && !isAdmin()) return false;
     const c = blankChar(); c.npc = true; c.name = 'Novo NPC';
+    if (el && el.dataset.place) { c.npcPlace = el.dataset.place; if (S.ui.npcClosed) delete S.ui.npcClosed[el.dataset.place]; }
     S.chars.push(c); S.ui.view = 'char'; S.ui.char = c.id; S.ui.tab = 'origem';
   },
   delChar(el, c) {
@@ -213,6 +221,7 @@ document.addEventListener('input', ev => {
     setPath(cur(), ds.text, el.value);
     save();
     if (ds.text === 'name') { renderSide(); const h = $('.hero h1'); if (h) h.textContent = el.value || 'Sem nome'; }
+    if (ds.text === 'npcPlace') renderSide();
   } else if (ds.ptext) {
     const p = ((curAdv() || {}).parts || []).find(x => x.id === ds.pid);
     if (p) { p[ds.ptext] = el.value; save(); }

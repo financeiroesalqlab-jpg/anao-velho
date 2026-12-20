@@ -1,6 +1,6 @@
 // Núcleo da interface: estado, ícones, tooltips, dados, barra lateral e moldura do personagem.
 'use strict';
-const APP_VERSION = '2.11.0';   // atualizar junto com package.json
+const APP_VERSION = '2.12.0';   // atualizar junto com package.json
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -303,6 +303,8 @@ function renderSide() {
           <span class="badge${c.portrait ? ' has-img' : ''}">${portrait(c, k)}</span><span class="li-txt"><b>${esc(c.name || 'Sem nome')}</b><small>${peekOnly(c) ? (c.npc ? 'NPC' : 'Jogador' + ownerTag(c)) : c.draft ? `<em class="draft-mini">em criação</em> ${esc(k.name)}${ownerTag(c)}` : `${esc(rp.name)} · ${esc(k.name)} ${c.level}${c.npc ? '' : ownerTag(c)}`}</small></span></li>`;
   };
   const pcs = S.chars.filter(c => !c.npc), npcs = S.chars.filter(c => c.npc);
+  // a barra é redesenhada a cada clique: guarda a rolagem para a lista não pular para o topo
+  const oldScroll = $('#side .side-scroll'), sideTop = oldScroll ? oldScroll.scrollTop : 0;
   $('#side').innerHTML = `
     <div class="brand">${icon(CLOUD ? 'r_anao' : 'bat', 'brand-ic')}<div><b>${CLOUD ? 'Anão Velho' : 'Forja de Heróis'}</b><small>${CLOUD ? (isAdmin() ? 'Mestre' : 'D&amp;D 5ª edição') : '5ª edição'}</small></div></div>
     <div class="side-scroll">
@@ -310,9 +312,7 @@ function renderSide() {
       <h3>${icon('person')} Personagens</h3>
       <ul class="side-list">${pcs.map(charLi).join('')}</ul>
       <button class="ghost wide" data-act="newChar">+ Criar personagem</button>
-      ${!CLOUD || isAdmin() ? `<h3${CLOUD ? tipText('NPCs', 'Fichas completas de NPCs. Só o mestre vê: elas nunca vão para os jogadores, mesmo quando colocadas num capítulo da campanha.') : ''}>${icon('ghost')} NPCs</h3>
-      <ul class="side-list">${npcs.map(charLi).join('')}</ul>
-      <button class="ghost wide" data-act="newNpc">+ Novo NPC</button>` : ''}
+      ${!CLOUD || isAdmin() ? npcSideHtml(npcs, charLi, c0) : ''}
       <h3>${icon('map')} ${CLOUD ? 'Campanhas' : 'Aventuras'}</h3>
       <ul class="side-list">${S.advs.map(a => `<li data-act="selAdv" data-id="${a.id}" class="${S.ui.view === 'adv' && S.ui.adv === a.id ? 'active' : ''}" style="--cls:#b3283a">
         <span class="badge${a.image ? ' has-img' : ''}">${advPic(a)}</span><span class="li-txt"><b>${esc(a.name)}</b><small>${a.members.length} personagem(ns)</small></span></li>`).join('')}</ul>
@@ -327,6 +327,31 @@ function renderSide() {
       <button class="ghost" data-act="about">Sobre</button>
     </div>
     <p class="side-ver">versão ${APP_VERSION}</p>`;
+  const newScroll = $('#side .side-scroll');
+  if (newScroll) newScroll.scrollTop = sideTop;
+}
+// NPCs da barra lateral: seção que abre e fecha, com os NPCs em caixas por lugar (campo "Lugar" da ficha)
+const NO_PLACE = 'Sem lugar';
+const npcPlace = c => (c.npcPlace || '').trim();
+function npcPlaces() { return [...new Set(S.chars.filter(c => c.npc).map(npcPlace).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')); }
+function npcSideHtml(npcs, charLi, c0) {
+  const open = S.ui.npcOpen !== false, closed = S.ui.npcClosed || {};
+  const tip = CLOUD ? tipText('NPCs', 'Clique para abrir ou fechar a lista. Fichas completas de NPCs: só o mestre vê, elas nunca vão para os jogadores, mesmo quando colocadas num capítulo da campanha.') : tipText('NPCs', 'Clique para abrir ou fechar a lista.');
+  let html = `<h3 class="sec-toggle" data-act="npcSec"${tip}>${icon('ghost')} NPCs <span class="cnt">${npcs.length}</span><span class="caret">${open ? '▾' : '▸'}</span></h3>`;
+  if (!open) return html;
+  const groups = npcPlaces().map(p => [p, npcs.filter(c => npcPlace(c) === p)]);
+  const loose = npcs.filter(c => !npcPlace(c));
+  if (loose.length) groups.push([NO_PLACE, loose]);
+  if (groups.length > 1 || (groups.length === 1 && groups[0][0] !== NO_PLACE)) {
+    html += `<div class="npc-all"><button class="mini ghost" data-act="npcAll" data-v="open">Abrir todas</button><button class="mini ghost" data-act="npcAll" data-v="close">Fechar todas</button></div>`;
+    html += groups.map(([p, list]) => {
+      const isOpen = !closed[p] || list.includes(c0);   // a caixa do NPC aberto fica sempre visível
+      return `<div class="npc-box${isOpen ? ' open' : ''}">
+        <div class="npc-box-head" data-act="npcBox" data-g="${esc(p)}"><span class="caret">${isOpen ? '▾' : '▸'}</span><b>${esc(p)}</b><span class="cnt">${list.length}</span>${p !== NO_PLACE ? `<button class="mini ghost npc-box-add" data-act="newNpc" data-place="${esc(p)}"${tipText('Novo NPC aqui', 'Cria um NPC já dentro de ' + p + '.')}>+</button>` : ''}</div>
+        ${isOpen ? `<ul class="side-list">${list.map(charLi).join('')}</ul>` : ''}</div>`;
+    }).join('');
+  } else html += `<ul class="side-list">${npcs.map(charLi).join('')}</ul>`;
+  return html + `<button class="ghost wide" data-act="newNpc">+ Novo NPC</button>`;
 }
 
 // ---------------------------------------------------------------- moldura do personagem

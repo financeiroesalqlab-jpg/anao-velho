@@ -1370,3 +1370,19 @@ body.map-full.open-dock #scrim { display: block; inset: 0; z-index: 975; }
   .pick-i { width: 42px; height: 42px; right: 2px; }
   .pick-cell > .pick { padding-right: 46px; }
 }
+
+/* 2.12.0 — NPCs da barra lateral: seção que abre e fecha e caixas por lugar */
+.side h3.sec-toggle { cursor: pointer; display: flex; align-items: center; gap: 6px; border-radius: 6px; padding: 4px 6px; margin: 12px 0 6px; user-select: none; }
+.side h3.sec-toggle:hover { background: var(--panel2); color: var(--ink, inherit); }
+.side h3 .cnt, .npc-box-head .cnt { font-size: 11px; letter-spacing: 0; color: var(--muted); background: var(--panel2); border-radius: 9px; padding: 0 7px; line-height: 18px; }
+.side h3 .caret { margin-left: auto; font-size: 12px; }
+.npc-all { display: flex; gap: 6px; margin: 0 4px 6px; }
+.npc-all button.mini { font-size: 12px; min-height: 22px; padding: 1px 8px; }
+.npc-box { border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; background: color-mix(in srgb, var(--panel2) 40%, transparent); }
+.npc-box-head { display: flex; align-items: center; gap: 7px; padding: 6px 8px; cursor: pointer; border-radius: 9px; user-select: none; }
+.npc-box-head:hover { background: var(--panel2); }
+.npc-box-head b { font-size: 14.5px; font-weight: 600; color: var(--gold2); min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
+.npc-box-head .caret { font-size: 12px; color: var(--muted); width: 10px; }
+.npc-box-head .npc-box-add { margin-left: auto; min-height: 22px; padding: 0 8px; font-size: 14px; }
+.npc-box-head .cnt + .npc-box-add { margin-left: auto; }
+.npc-box .side-list { margin: 0 4px 4px; }
