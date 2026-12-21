@@ -272,6 +272,8 @@ function setStatus(text, cls) {
   if (db) { db.textContent = text; db.className = 'cloud-status ' + (cls || ''); }
 }
 
+// depois de gravar, o servidor devolve só isto (antes devolvia a ficha inteira, retrato junto: o dobro do tráfego a cada gravação)
+const META_COLS = 'owner,campaign_id,max_level,updated_at';
 async function cloudPush() {
   clearTimeout(Cloud.timer); Cloud.timer = null;
   if (Cloud.pushing) { Cloud.again = true; return; }
@@ -309,7 +311,7 @@ async function cloudPush() {
       const camp = adm ? (campOf[c.id] || null) : (m ? m.campaign_id : null);
       if (m && Cloud.synced.c[c.id] === snap && m.campaign_id === camp) continue;
       if (!m) {
-        const { data, error } = await sb.from('characters').insert({ id: c.id, owner: me, campaign_id: adm ? camp : null, data: c }).select().single();
+        const { data, error } = await sb.from('characters').insert({ id: c.id, owner: me, campaign_id: adm ? camp : null, data: c }).select(META_COLS).single();
         if (error) {
           errors.push(error);
           if (/nível|level/i.test(error.message)) {   // jogador tentou criar/importar personagem acima do nível 1
@@ -327,7 +329,7 @@ async function cloudPush() {
         // assim uma aba antiga ou um aparelho que ficou dormindo não apaga o que foi feito depois em outro lugar
         let q = sb.from('characters').update(upd).eq('id', c.id);
         if (m.at) q = q.eq('updated_at', m.at);
-        const { data, error } = await q.select().maybeSingle();
+        const { data, error } = await q.select(META_COLS).maybeSingle();
         if (error) { errors.push(error); continue; }
         if (!data) { await charConflict(c); continue; }
         Object.assign(Cloud.meta[c.id], { campaign_id: data.campaign_id, max_level: data.max_level, at: data.updated_at });

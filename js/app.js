@@ -255,7 +255,7 @@ document.addEventListener('keydown', ev => {
   if (!$('#modal').hidden) closeModal(); else document.body.classList.remove('open-side', 'open-dock');
 });
 
-// reduz a imagem para 360×360 (recorte central) e guarda como JPEG dentro do personagem (~30–50 KB)
+// reduz a imagem para 360×360 (recorte central) e guarda dentro do personagem (WebP ~20–30 KB, ou JPEG)
 function shrinkImage(file, size = 360) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file), img = new Image();
@@ -266,7 +266,9 @@ function shrinkImage(file, size = 360) {
       g.imageSmoothingQuality = 'high';
       g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2.6, s, s, 0, 0, size, size);
       URL.revokeObjectURL(url);
-      resolve(cv.toDataURL('image/jpeg', 0.84));
+      // WebP fica ~35% menor que JPEG com a mesma cara; navegador sem WebP (Safari antigo) devolve PNG: aí vai JPEG
+      const w = cv.toDataURL('image/webp', 0.8);
+      resolve(w.startsWith('data:image/webp') && w.length < 60000 ? w : cv.toDataURL('image/jpeg', 0.8));
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagem inválida')); };
     img.src = url;
