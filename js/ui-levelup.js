@@ -104,10 +104,10 @@ function renderLevelUp() {
 
     <div class="section"><h4>${icon('hp')} Pontos de vida</h4>
       <div class="seg wide">
-        <button data-act="luHp" data-m="avg" class="${lvlUp.hpMode === 'avg' ? 'on' : ''}" ${lvlUp.rolled != null ? 'disabled' : ''}>Usar a média (${avgHit(k)})</button>
-        <button data-act="luHp" data-m="roll" class="${lvlUp.hpMode === 'roll' ? 'on' : ''}" ${lvlUp.rolled != null ? 'disabled' : ''}>${icon('d' + (k.hd === 6 ? 6 : k.hd))} ${lvlUp.rolled != null ? `Rolou 1d${k.hd}: <b>${lvlUp.rolled}</b>` : `Rolar 1d${k.hd}`}</button>
+        <button data-act="luHp" data-m="avg" class="${lvlUp.hpMode === 'avg' ? 'on' : ''}">Usar a média (${avgHit(k)})</button>
+        <button data-act="luHp" data-m="roll" class="${lvlUp.hpMode === 'roll' ? 'on' : ''}">${icon('d' + (k.hd === 6 ? 6 : k.hd))} ${lvlUp.rolled != null ? `Rolou 1d${k.hd}: <b>${lvlUp.rolled}</b>` : `Rolar 1d${k.hd}`}</button>
       </div>
-      <p class="muted small">${lvlUp.rolled != null ? 'O dado já foi rolado: o resultado vale e não dá para rolar de novo nem voltar para a média.' : 'Escolha antes: se rolar, vale o que sair (só uma vez).'}</p>
+      <p class="muted small">${lvlUp.rolled != null ? 'O dado já foi rolado e não dá para rolar de novo. Você pode ficar com o resultado ou usar a média.' : 'A média está sempre disponível. O dado só pode ser rolado uma vez por nível.'}</p>
       ${hpGain != null ? `<p>Ganho: <span class="diff">+${hpGain} PV</span> (dado ${gainDie} ${sgn(con)} CON${before.perLvl ? ' +' + before.perLvl + ' bônus' : ''}) · PV máximo: ${before.hp} → <span class="diff">${after.hp}</span></p>` : '<p class="warn">Clique em “Rolar” para rolar o dado.</p>'}
     </div>
 
@@ -136,8 +136,8 @@ Object.assign(ACT, {
   closeModal() { closeModal(); return false; },
   luHp(el) {
     const c = cur(), k = getClass(c), L = c.level + 1;
-    if (lvlUp.rolled != null) return false;   // já rolou: não troca nem rola de novo
-    if (el.dataset.m === 'avg') { lvlUp.hpMode = 'avg'; renderLevelUp(); return false; }
+    if (el.dataset.m === 'avg') { lvlUp.hpMode = 'avg'; renderLevelUp(); return false; }   // a média vale sempre, mesmo depois de rolar
+    if (lvlUp.rolled != null) { lvlUp.hpMode = 'roll'; renderLevelUp(); return false; }   // já rolou: volta ao resultado, sem rolar de novo
     const e = doRoll({ expr: '1d' + k.hd, label: `Pontos de vida — nível ${L}`, who: c.name || '', adv: null });
     if (!e) return false;
     lvlUp.hpMode = 'roll'; lvlUp.rolled = e.total;

@@ -220,6 +220,13 @@ begin
   if auth.uid() is null and coalesce(auth.role(), '') not in ('anon', 'authenticated') then
     return new;
   end if;
+  -- v2.14.1: trava contra ficha em branco gravada por cima (abas antigas do site):
+  -- ficha grande que encolheria para menos de 25% do tamanho é recusada, para qualquer usuário
+  if tg_op = 'UPDATE' and old.data is not null and new.data is distinct from old.data
+     and length(old.data::text) > 8000
+     and length(coalesce(new.data::text, '')) < length(old.data::text) * 0.25 then
+    raise exception 'Gravação recusada: esta aba tentou apagar a ficha "%". Recarregue a página (F5).', coalesce(old.data ->> 'name', old.id);
+  end if;
   lvl := coalesce((new.data ->> 'level')::int, 1);
   if public.is_admin() then
     new.max_level := greatest(new.max_level, least(20, lvl));
