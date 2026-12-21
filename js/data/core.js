@@ -167,6 +167,7 @@ const CONDITIONS = [
   ['Invisível', 'Não pode ser visto sem magia. Seus ataques têm vantagem; ataques contra têm desvantagem.'],
   ['Paralisado', 'Incapacitado, não se move nem fala. Falha em FOR e DES. Acertos a 1,5 m são críticos.'],
   ['Petrificado', 'Transformado em pedra: incapacitado, resistência a todo dano, imune a veneno e doença.'],
+  ['Queimado', 'Em chamas: sofre 1d4 de dano de fogo no início de cada turno (ou o que o efeito indicar). Gasta uma ação para apagar o fogo; entrar na água ou ser coberto também apaga.'],
   ['Surdo', 'Não ouve; falha em testes que exijam audição.'],
   ['Concentrando', 'Mantendo uma magia de concentração. Ao sofrer dano: resistência de CON CD 10 ou metade do dano (o maior).']
 ];
