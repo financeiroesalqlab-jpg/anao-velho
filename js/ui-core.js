@@ -1,6 +1,6 @@
 // Núcleo da interface: estado, ícones, tooltips, dados, barra lateral e moldura do personagem.
 'use strict';
-const APP_VERSION = '2.14.2';   // atualizar junto com package.json
+const APP_VERSION = '2.14.3';   // atualizar junto com package.json
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -48,7 +48,7 @@ function toast(msg) {
   const t = $('#toast');
   t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { t.hidden = true; }, 2800);
+  toast._t = setTimeout(() => { t.hidden = true; }, Math.min(9000, Math.max(2800, String(msg).length * 55)));   // aviso longo fica mais tempo
 }
 
 // ---------------------------------------------------------------- ícones

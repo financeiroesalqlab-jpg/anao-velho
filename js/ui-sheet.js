@@ -299,7 +299,13 @@ Object.assign(ACT, {
   rest(el, c) {
     const d = calc(c);
     if (el.dataset.m === 'longo') { longRest(c, d); toast('Descanso longo: PV, magias e recursos recuperados.'); }
-    else { shortRest(c, d); toast('Descanso curto: recursos de descanso curto recuperados.'); }
+    else {
+      shortRest(c, d);
+      const left = d.L - (c.play.hd || 0), full = c.play.hp >= d.hp;
+      toast('Descanso curto: recursos de descanso curto recuperados. ' + (full ? 'PV já estão cheios.'
+        : left > 0 ? `O descanso curto não cura sozinho: clique em “Dado de Vida” para rolar 1d${d.k.hd} + CON e recuperar PV (${left} dado${left > 1 ? 's' : ''} disponíve${left > 1 ? 'is' : 'l'}).`
+        : 'Sem Dados de Vida para gastar: eles voltam no descanso longo.'));
+    }
   },
   hitDie(el, c) {
     const d = calc(c);
