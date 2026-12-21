@@ -8,7 +8,7 @@
 // - Na instalação, já guarda todos os arquivos da versão, para a primeira abertura seguinte não depender da rede.
 // Nada do Supabase passa por aqui (outro domínio): fichas e campanhas vêm sempre do servidor.
 // O nome do cache é trocado por tools/versao.js a cada versão; o activate apaga os caches antigos.
-const CACHE = 'anao-velho-2.14.4';
+const CACHE = 'anao-velho-2.15.0';
 const ESPERA = 2500;   // ms que a página espera pela rede antes de usar a cópia guardada
 
 const guardar = async (req, res) => {

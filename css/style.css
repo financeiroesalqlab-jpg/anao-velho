@@ -1402,3 +1402,59 @@ body.map-full.open-dock #scrim { display: block; inset: 0; z-index: 975; }
   .wtable input[type=checkbox] { width: 20px; height: 20px; min-width: 0; }
   .wtable .mini.danger { min-width: 40px; min-height: 40px; }
 }
+
+/* ---------------------------------------------------------------- Em Jogo: painel de magia, uso das magias e lembretes de classe (2.15) */
+.mag-panel h2 small, .class-panel h2 small { font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 14px; }
+.slot-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.slotbox { padding: 11px 12px 10px; border-radius: 12px; text-align: center; background: linear-gradient(180deg, #1d1724, #130f17); border: 1px solid var(--gold-d); box-shadow: inset 0 0 18px rgba(217, 164, 65, .06); }
+.slotbox .sb-t { font: 700 15px var(--title); color: var(--gold2); letter-spacing: .03em; }
+.slotbox .sb-s { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.slotbox .gems { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 7px; }
+.slotbox .pip { width: 30px; height: 30px; border-width: 2px; transform: rotate(45deg); border-radius: 7px; transition: transform .15s, box-shadow .15s; }
+.slotbox .pip:hover { transform: rotate(45deg) scale(1.1); }
+.slotbox .pip.full { box-shadow: 0 0 12px rgba(241, 207, 122, .55); }
+.slotbox .sb-n { font-size: 14.5px; } .slotbox .sb-n b { font: 700 20px var(--title); color: var(--gold2); }
+.slotbox .sb-r { font-size: 12px; color: var(--dim); }
+.slotbox .sb-r b { color: var(--text); }
+.slotbox.empty { border-color: var(--line); opacity: .8; } .slotbox.empty .sb-n b { color: var(--dim); }
+.slotbox.pact { border-color: #8e6bd1; background: linear-gradient(180deg, #211a2e, #140f1b); }
+.slotbox.pact .sb-t { color: #c9b2f5; }
+.slotbox.pact .pip.full { background: radial-gradient(circle at 35% 30%, #e2d3ff, #6a47b0); border-color: #b496f0; box-shadow: 0 0 12px rgba(180, 150, 240, .55); }
+.slotbox.racial { border-color: #a8452f; background: linear-gradient(180deg, #2a1816, #160f10); }
+.slotbox.racial .sb-t { color: #f0a58a; }
+.slotbox.racial .pip.full { background: radial-gradient(circle at 35% 30%, #ffc6a8, #a3361f); border-color: #e07a55; box-shadow: 0 0 12px rgba(224, 122, 85, .5); }
+.sb-help { margin: 8px 0 0; }
+.how { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 12px; }
+.how-i, .cp-tip { padding: 8px 11px; border-radius: 9px; background: #131017; border: 1px solid var(--line); border-left: 3px solid var(--gold-d); font-size: 14.5px; line-height: 1.35; }
+.how-i b, .cp-tip b { display: block; font: 600 13px var(--title); color: var(--gold2); letter-spacing: .03em; margin-bottom: 2px; }
+.spells-play .lvl-row td { padding: 12px 8px 5px; font: 600 13px var(--title); color: var(--gold); letter-spacing: .05em; text-transform: uppercase; border-bottom: 1px solid var(--gold-d); }
+.use { display: inline-block; padding: 1px 9px; border-radius: 20px; font: 600 12.5px var(--title); white-space: nowrap; border: 1px solid; }
+.use.free { color: #9dedbd; border-color: #2c6846; background: #12241a; }
+.use.slot { color: var(--gold2); border-color: var(--gold-d); background: #241c0f; }
+.use.racial { color: #f0a58a; border-color: #a8452f; background: #2a1613; }
+.use.none { color: var(--dim); border-color: var(--line); }
+.use-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; line-height: 1.25; }
+.cast-btn { white-space: nowrap; }
+.cast-opts { display: grid; gap: 8px; margin: 8px 0 12px; }
+.cast-opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; padding: 10px 14px; border-radius: 10px; background: #1a1520; border: 1px solid var(--gold-d); color: var(--text); font: inherit; cursor: pointer; }
+.cast-opt:hover:not(:disabled) { background: #2a2014; }
+.cast-opt span { font: 600 15px var(--title); color: var(--gold2); }
+.cast-opt small { display: block; font: 400 13px var(--body); color: var(--muted); }
+.cast-opt.pact { border-color: #8e6bd1; } .cast-opt.pact span { color: #c9b2f5; }
+.cast-opt.racial { border-color: #a8452f; } .cast-opt.racial span { color: #f0a58a; }
+.cast-opt:disabled { opacity: .45; cursor: not-allowed; }
+.class-panel { border-top: 3px solid var(--cls); }
+.cp-acts { display: grid; gap: 10px; margin-bottom: 12px; }
+.cp-act { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; border-radius: 10px; background: #131017; border: 1px solid var(--line); }
+.cp-act > b { font: 600 14.5px var(--title); color: var(--text); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.cp-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-tips { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.cp-tip { border-left-color: var(--cls); }
+.mini.smite { border-color: var(--gold-d); color: var(--gold2); }
+.mini.smite.undead { border-color: #6aa3d8; color: #bcd8f2; }
+@media (max-width: 600px) {
+  .slot-row { grid-template-columns: repeat(2, 1fr); }
+  .slotbox .pip { width: 34px; height: 34px; }
+  .spells-play .lvl-row { padding: 6px 2px 2px; border-bottom: none; }
+  .spells-play .lvl-row td { flex: 1 0 100%; padding: 4px 0; }
+}

@@ -71,6 +71,12 @@ TABS.magias = { label: 'Magias', icon: 'spells', render(c, d) {
       }
       html += '</div>';
     }
+    if (tomeOn(c)) {
+      const tomo = c.tomo || [], n = tomo.filter(x => SPELL_N.get(x)).length;
+      html += `<div class="card" data-sec="tomo"><h2>${icon('book')} Livro das Sombras <span class="counter tag ${n === 3 ? 'ok' : n > 3 ? 'bad' : ''}">${n} / 3</span></h2>
+        <p class="muted small">Pacto do Tomo: escolha 3 truques de <b>qualquer classe</b>. Para você eles contam como truques de bruxo (usam Carisma), são à vontade e não entram no limite de truques. Precisa estar com o livro.</p>
+        <div class="spell-grid">${SPELLS.filter(x => x.l === 0 && !c.cantrips.includes(x.n)).map(x => spellBox(x, tomo.includes(x.n), 'tomo')).join('')}</div></div>`;
+    }
     if (sp.arcanum.length) html += `<div class="card"><h2>${icon('star')} Arcana Mística</h2><div class="row">${sp.arcanum.map(lv => `<div><label>Magia de ${ordinal(lv)} nível (1×/descanso longo)</label>
       <select data-ch="arcanum" data-lv="${lv}"><option value="">—</option>${SPELLS.filter(s => s.l === lv && s.cl.includes('K')).map(s => `<option ${c.arcanum[lv] === s.n ? 'selected' : ''}>${esc(s.n)}</option>`).join('')}</select></div>`).join('')}</div></div>`;
   }
@@ -144,26 +150,172 @@ function readySpells(c, d) {
   if (c.raceCantrip) add(SPELL_N.get(c.raceCantrip), 'racial');
   d.racialSpells.forEach(x => add(x.spell, 'racial'));
   d.subSpells.forEach(s => add(s, 'subclasse'));
+  if (tomeOn(c)) (c.tomo || []).forEach(n => add(SPELL_N.get(n), 'tomo'));
   if (sp) { sp.always.forEach(s => add(s, 'sempre')); c.spells.forEach(n => { const s = SPELL_N.get(n); if (s && s.l <= sp.maxLevel) add(s); }); }
   Object.entries(c.arcanum || {}).forEach(([lv, n]) => { if (n && sp && sp.arcanum.includes(+lv)) add(SPELL_N.get(n), 'arcana'); });
   (c.extraSpells || []).forEach(n => add(SPELL_N.get(n), 'extra'));
   rows.sort((a, b) => a.s.l - b.s.l || a.s.n.localeCompare(b.s.n, 'pt'));
   return { rows, atk: sp ? sp.atk : d.pb + d.md.car, dc: sp ? sp.dc : 8 + d.pb + d.md.car, cm: sp ? sp.mod : d.md.car };
 }
+
+// ---------------------------------------------------------------- MAGIA EM JOGO: espaços, como cada magia é usada, conjurar
+const tomeOn = c => c.cls === 'bruxo' && c.level >= 3 && (c.choices.pacto || []).includes('Pacto do Tomo');
+const TAG_NAME = { racial: 'racial', subclasse: 'subclasse', sempre: 'sempre preparada', arcana: 'arcana', extra: 'extra', tomo: 'Livro das Sombras' };
+const ebBeams = L => (L >= 17 ? 4 : L >= 11 ? 3 : L >= 5 ? 2 : 1);
+const racialOf = (d, s) => d.racialSpells.find(x => x.spell === s) || null;
+const racialRes = (d, s) => d.resources.find(r => r.spell === s) || null;
+const resLeft = (c, r) => (r ? r.max - Math.min(r.max, c.play.res[r.n] || 0) : 0);
+// dano/cura de uma magia num nível de espaço (Rajada Mística: dano de cada raio, com Rajada Agonizante)
+function spellDmgFor(c, d, s, slot) {
+  const cm = d.spell ? d.spell.mod : d.md.car;
+  if (s.en === 'Eldritch Blast') return '1d10' + ((c.choices.invocacoes || []).includes('Rajada Agonizante') ? plus(d.md.car) : '');
+  return spellDamageAt(s, d.L, cm, slot);
+}
+// espaços que ainda dá para gastar: [{lvl, max, left, pact}]
+function slotList(c, d) {
+  const sp = d.spell, p = c.play, out = [];
+  if (!sp) return out;
+  if (sp.pact) out.push({ lvl: sp.pact.lvl, max: sp.pact.n, left: sp.pact.n - Math.min(sp.pact.n, p.pact || 0), pact: true });
+  sp.slots.forEach((n, i) => out.push({ lvl: i + 1, max: n, left: n - Math.min(n, p.slots[i + 1] || 0) }));
+  return out;
+}
+// nível em que a magia sai normalmente (bruxo: sempre no nível dos espaços de pacto; racial: o nível indicado)
+function castLevel(c, d, s, tag) {
+  if (!s.l) return 0;
+  const r = racialOf(d, s);
+  if (tag === 'racial' && r && racialRes(d, s) && resLeft(c, racialRes(d, s))) return Math.max(s.l, racialUse(r).lvl);
+  if (d.spell && d.spell.pact && s.l <= d.spell.pact.lvl) return d.spell.pact.lvl;
+  return s.l;
+}
+// texto curto de "como usar" para a coluna da magia
+function spellUse(c, d, s, tag) {
+  if (!s.l) {
+    if (s.en === 'Eldritch Blast') { const n = ebBeams(d.L); return { cls: 'free', txt: 'à vontade', sub: `${n} raio${n > 1 ? 's' : ''}, cada um com ataque próprio` }; }
+    return { cls: 'free', txt: 'à vontade', sub: 'truque: não gasta nada' };
+  }
+  const sp = d.spell, rr = racialRes(d, s), canSlot = sp && s.l <= sp.maxLevel && tag !== 'racial' || (rr && sp && s.l <= sp.maxLevel && (c.spells.includes(s.n) || sp.alwaysNames.has(s.n)));
+  if (tag === 'arcana') return { cls: 'racial', txt: '1×/descanso longo', sub: 'Arcana Mística: não gasta espaço' };
+  if (rr) {
+    const lv = racialUse(racialOf(d, s)).lvl;
+    return { cls: 'racial', txt: `grátis 1×/dia (${ordinal(lv)})`, sub: (resLeft(c, rr) ? 'uso racial disponível' : 'uso racial gasto: volta no descanso longo') + (canSlot ? ' · ou gaste um espaço' : '') };
+  }
+  if (sp && sp.pact && s.l <= sp.pact.lvl) return { cls: 'slot', txt: `espaço de pacto`, sub: s.l < sp.pact.lvl ? `sai no ${ordinal(sp.pact.lvl)} nível (mais forte)` : `${ordinal(sp.pact.lvl)} nível` };
+  if (sp && sp.slots.length >= s.l) return { cls: 'slot', txt: `espaço de ${ordinal(s.l)}+`, sub: s.rit ? 'ou ritual (+10 min, sem gastar)' : 'gasta 1 espaço' };
+  if (s.rit) return { cls: 'free', txt: 'ritual', sub: '+10 min, sem gastar espaço' };
+  return { cls: 'none', txt: 'sem espaço', sub: 'você ainda não tem espaços deste nível' };
+}
+
+function spellPanel(c, d) {
+  const sp = d.spell, p = c.play, slots = slotList(c, d), racial = d.resources.filter(r => r.spell);
+  if (!slots.length && !racial.length && !(sp && sp.cantrips)) return '';
+  const box = (title, sub, pipsHtml, left, max, back, cls = '') => `<div class="slotbox ${cls} ${left ? '' : 'empty'}">
+    <div class="sb-t">${title}</div>${sub ? `<div class="sb-s">${sub}</div>` : ''}
+    <div class="gems">${pipsHtml}</div>
+    <div class="sb-n"><b>${left}</b> de ${max} ${max > 1 ? 'livres' : 'livre'}</div><div class="sb-r">${back}</div></div>`;
+  const boxes = slots.map(x => x.pact
+    ? box('Espaços de pacto', `todos de ${ordinal(x.lvl)} nível`, pips(x.max, x.max - x.left, 'pact'), x.left, x.max, 'voltam no descanso <b>curto</b> (1 h) ou longo', 'pact')
+    : box(`${ordinal(x.lvl)} nível`, 'espaços de magia', pips(x.max, x.max - x.left, 'slot', `data-l="${x.lvl}"`), x.left, x.max, 'voltam no descanso longo'))
+    .concat(racial.map(r => { const x = racialOf(d, r.spell), lv = x ? racialUse(x).lvl : r.spell.l; return box(esc(r.spell.n), `magia racial · sai no ${ordinal(lv)} nível`, pips(1, 1 - resLeft(c, r), 'res', `data-n="${esc(r.n)}" data-max="1"`), resLeft(c, r), 1, 'grátis · volta no descanso longo', 'racial'); }));
+  const how = [];
+  how.push(['Truques', 'À vontade: use quantas vezes quiser, sem gastar nada. Ocupam sua ação (ou o que a magia disser).']);
+  if (sp && sp.pact) how.push(['Magias de 1º nível ou mais', `Cada uma gasta 1 espaço de pacto. Seus espaços são todos de ${ordinal(sp.pact.lvl)} nível, então qualquer magia sua sai no ${ordinal(sp.pact.lvl)} nível, já ampliada. Gastou os dois? Peça um descanso curto ao grupo.`]);
+  else if (slots.length) how.push(['Magias de 1º nível ou mais', 'Cada conjuração gasta 1 espaço do nível da magia ou maior. Num espaço maior, a magia fica mais forte (o botão Conjurar mostra quanto).']);
+  if (racial.length) how.push(['Magias raciais', 'Uma vez por descanso longo, de graça, no nível indicado. Depois disso, só gastando espaço (se a magia também for da sua classe).']);
+  how.push(['Concentração', `Só uma magia de concentração por vez. ${p.conc ? `Agora: <b>${esc(p.conc)}</b>.` : 'Nenhuma ativa agora.'} Se sofrer dano, teste de CON (CD 10 ou metade do dano).`]);
+  if (sp && sp.mode === 'prepared') how.push(['Magias preparadas', `Depois de cada descanso longo, você pode trocar a lista (até ${sp.limit}) na aba Magias.`]);
+  else if (sp && sp.limit) how.push(['Magias conhecidas', 'Ficam sempre prontas. Você troca uma delas quando sobe de nível.']);
+  return `<div class="card mag-panel">
+    <h2>${icon('spells')} Magia${sp ? ` <small class="muted">CD ${sp.dc} · ataque ${sgn(sp.atk)} · usa ${ABIL_SHORT[sp.ability]}</small>` : ''}</h2>
+    ${boxes.length ? `<div class="slot-row">${boxes.join('')}</div><p class="muted small sb-help">Cada joia acesa é um espaço livre. Toque numa joia para gastar ou devolver; o botão <b>Conjurar</b> de cada magia gasta sozinho.</p>` : ''}
+    <div class="how">${how.map(([t, x]) => `<div class="how-i"><b>${t}</b><span>${x}</span></div>`).join('')}</div></div>`;
+}
+
 function playSpellList(c, d) {
-  const { rows, atk, dc, cm } = readySpells(c, d);
+  const { rows, atk, dc } = readySpells(c, d);
   if (!rows.length) return '';
-  return `<div class="card"><h2>${icon('spells')} Magias prontas <small class="muted">CD ${dc} · ataque ${sgn(atk)}</small></h2>
-    <table class="atk-table"><tr><th>Magia</th><th class="c">Nível</th><th class="c">Rolar</th><th>Resumo</th><th></th></tr>
-    ${rows.map(({ s, tag }) => { const dmg = spellDamage(s, d.L, cm); return `<tr>
-      <td data-spell="${esc(s.n)}"><b>${esc(s.n)}</b> ${spellBadges(s)}${tag ? `<span class="tag">${tag}</span>` : ''}</td>
-      <td class="c">${s.l === 0 ? 'truque' : s.l + 'º'}</td>
+  const head = { 0: 'Truques — à vontade, não gastam nada' };
+  let lastL = -1;
+  return `<div class="card"><h2>${icon('magic')} Magias prontas <small class="muted">CD ${dc} · ataque ${sgn(atk)}</small></h2>
+    <table class="atk-table spells-play"><tr><th>Magia</th><th>Uso</th><th class="c">Rolar</th><th>Resumo</th><th></th></tr>
+    ${rows.map(({ s, tag }) => {
+      const lv = castLevel(c, d, s, tag), dmg = spellDmgFor(c, d, s, lv), use = spellUse(c, d, s, tag);
+      const pact = d.spell && d.spell.pact && s.l <= d.spell.pact.lvl;
+      const sec = s.l !== lastL ? `<tr class="lvl-row"><td colspan="5">${head[s.l] || (pact ? `${ordinal(s.l)} nível — gastam 1 espaço de pacto${s.l < d.spell.pact.lvl ? ` (saem no ${ordinal(d.spell.pact.lvl)})` : ''}` : `${ordinal(s.l)} nível — gastam espaço de ${ordinal(s.l)} nível ou maior`)}</td></tr>` : '';
+      lastL = s.l;
+      const lvTxt = lv > s.l ? ` (${ordinal(lv)})` : '';
+      return sec + `<tr>
+      <td data-spell="${esc(s.n)}"><b>${esc(s.n)}</b> ${spellBadges(s)}${tag ? `<span class="tag">${TAG_NAME[tag] || tag}</span>` : ''}</td>
+      <td><span class="use ${use.cls}">${use.txt}</span><small class="use-sub">${esc(use.sub || '')}</small></td>
       <td class="c nowrap">${s.atk ? `<button class="rollbtn"${rollAttr(d20(atk), 'Ataque — ' + s.n, { who: c.name, dmg: dmg || '', dt: s.dt || '', kind: 'atk' })}>${icon('d20')} ${sgn(atk)}</button>` : ''}
-        ${dmg ? `<button class="rollbtn ${s.dt === 'cura' ? 'heal' : 'dmg'}"${rollAttr(dmg, (s.dt === 'cura' ? 'Cura — ' : 'Dano — ') + s.n, { who: c.name, dt: s.dt || '', kind: 'dmg' })}>${esc(dmg)}</button>` : ''}
+        ${dmg ? `<button class="rollbtn ${s.dt === 'cura' ? 'heal' : 'dmg'}"${rollAttr(dmg, (s.dt === 'cura' ? 'Cura — ' : 'Dano — ') + s.n + lvTxt, { who: c.name, dt: s.dt || '', kind: 'dmg' })}>${esc(dmg)}</button>` : ''}
         ${s.save ? `<span class="tag"${tipText('Resistência', `O alvo faz resistência de ${ABIL_NAME[s.save]} contra CD ${dc}.`)}>${ABIL_SHORT[s.save]} ${dc}</span>` : ''}</td>
-      <td class="small muted">${esc(s.t)} · ${esc(s.r)}<span class="sp-sum">${esc(firstSentence(s.desc, 150))}</span></td>
-      <td class="r">${s.l > 0 ? `<button class="mini" data-act="cast" data-n="${esc(s.n)}"${tipText('Conjurar', 'Gasta um espaço de magia do menor nível disponível.')}>Conjurar</button>` : ''}</td></tr>`; }).join('')}
+      <td class="small muted">${esc(s.t)} · ${esc(s.r)}${s.d && s.d !== 'Instantânea' ? ' · ' + esc(s.d) : ''}<span class="sp-sum">${esc(firstSentence(s.desc, 150))}</span></td>
+      <td class="r">${s.l > 0 ? `<button class="mini cast-btn" data-act="cast" data-n="${esc(s.n)}" data-tag="${tag || ''}">${icon('magic')} Conjurar</button>` : ''}</td></tr>`; }).join('')}
     </table></div>`;
+}
+
+// ---------------------------------------------------------------- LEMBRETES POR CLASSE/RAÇA (com botões do que mais se usa em jogo)
+const PLAY_TIPS = {
+  paladino: (c, d) => [
+    ['Destruição Divina', 'Decida depois de acertar um ataque corpo a corpo com arma. Gasta 1 espaço: +2d8 radiante no 1º nível, +1d8 por nível acima (máx. 5d8). Contra mortos-vivos e corruptores, +1d8. Num crítico, todos os dados dobram.'],
+    ['Cura pelas Mãos', `Ação, toque: reparta ${5 * d.L} PV por dia como quiser. 5 pontos curam uma doença ou um veneno. Não funciona em mortos-vivos nem constructos.`],
+    ['Sentido Divino', 'Ação: até o fim do seu próximo turno, sabe onde estão celestiais, corruptores e mortos-vivos a até 18 m (fora de cobertura total).'],
+    ['Seus espaços', 'Servem tanto para magias quanto para a Destruição Divina e voltam no descanso longo. Guarde pelo menos um para a hora do aperto.']],
+  patrulheiro: (c, d) => [
+    ['Marca do Caçador', 'Ação bônus, concentração, 1 hora. +1d6 em cada acerto com arma no alvo marcado. Se ele cair, mova a marca para outro com uma ação bônus, sem gastar outro espaço.'],
+    ['Concentração', 'Marca do Caçador e Saraivada de Espinhos são de concentração: ligar uma encerra a outra.'],
+    ...((c.choices.estilo || []).includes('Arquearia') ? [['Arquearia', '+2 para acertar com arcos e bestas (já somado nos ataques).']] : [])],
+  bruxo: (c, d) => {
+    const sp = d.spell, out = [];
+    if (sp && sp.pact) out.push(['Espaços de pacto', `Só ${sp.pact.n}, mas voltam no descanso curto (1 hora). Toda magia sai no ${ordinal(sp.pact.lvl)} nível: Armadura de Agathys, por exemplo, dá ${5 * sp.pact.lvl} PV temporários.`]);
+    if (c.cantrips.includes('Rajada Mística')) out.push(['Rajada Mística', `Seu ataque principal: à vontade, 36 m, ${ebBeams(d.L)} raio${ebBeams(d.L) > 1 ? 's' : ''} de 1d10${(c.choices.invocacoes || []).includes('Rajada Agonizante') ? ` + ${d.md.car} (Rajada Agonizante, já somada)` : ''}.`]);
+    if (tomeOn(c)) out.push(['Livro das Sombras', `Pacto do Tomo: 3 truques de qualquer classe, à vontade. ${(c.tomo || []).length < 3 ? '<b>Escolha-os na aba Magias.</b>' : 'Já escolhidos: ' + c.tomo.map(esc).join(', ') + '.'}`]);
+    return out;
+  }
+};
+const PLAY_TIPS_SUB = {
+  quebrador_juramento: () => [['Canalizar Divindade', '1 uso por descanso curto. <b>Controlar Mortos-Vivos</b>: um morto-vivo a até 9 m (ND menor que seu nível) faz resistência de SAB ou obedece por 24 h. <b>Aspecto Aterrador</b>: inimigos a até 9 m fazem resistência de SAB ou ficam amedrontados por 1 min. Em Barovia, mortos-vivos não faltam.'],
+    ['Magias de juramento', 'Repreensão Infernal e Infligir Ferimentos ficam sempre preparadas e não contam no limite.']],
+  andarilho_sombras: (c, d) => [['Emboscador Temível', `Iniciativa já soma SAB (${sgn(d.init)}). No 1º turno de cada combate: +3 m de deslocamento e, ao usar a ação de Ataque, 1 ataque extra com arma que causa +1d8 se acertar.`],
+    ['Visão Umbral', 'Na escuridão, criaturas que dependem de visão no escuro não conseguem ver você. Ótimo para emboscar à noite.']],
+  corruptor: (c, d) => [['Bênção do Obscuro', `Ao reduzir uma criatura hostil a 0 PV, você ganha ${Math.max(1, d.md.car + d.L)} PV temporários (CAR + nível). Use o botão abaixo.`]]
+};
+const PLAY_TIPS_RACE = {
+  dhampir: (c, d) => [['Mordida Vampírica', `Ataque com CON: 1d4${plus(d.md.con)} perfurante, com vantagem se você estiver com metade dos PV ou menos. Mordida Fortalecedora (${d.pb}× por descanso longo): cura o dano que causou ou soma esse valor ao seu próximo teste ou ataque.`],
+    ['Escalada de Aranha', 'Escala no seu deslocamento normal e, a partir do 3º nível, anda por paredes e tetos com as mãos livres.']],
+  tiferino: (c, d) => d.L >= 3 ? [['Legado infernal', 'Sua magia racial de 2º nível sai 1× por descanso longo de graça (veja no quadro Magia). Você resiste a dano de fogo.']] : [['Resistência infernal', 'Você resiste a dano de fogo.']]
+};
+const PLAY_TIPS_FEAT = {
+  atacante_selvagem: () => [['Atacante Selvagem', 'Uma vez por turno, ao acertar com arma, role os dados de dano da arma duas vezes e fique com o maior.']]
+};
+function classPanel(c, d) {
+  const k = d.k, sc = d.sc, p = c.play, slots = slotList(c, d);
+  const tips = [...(PLAY_TIPS[k.id] ? PLAY_TIPS[k.id](c, d) : []), ...(sc && PLAY_TIPS_SUB[sc.id] ? PLAY_TIPS_SUB[sc.id](c, d) : []),
+    ...(PLAY_TIPS_RACE[d.race.id] ? PLAY_TIPS_RACE[d.race.id](c, d) : []),
+    ...d.feats.flatMap(f => (f.feat && PLAY_TIPS_FEAT[f.feat.id] ? PLAY_TIPS_FEAT[f.feat.id](c, d) : []))];
+  const btns = [];
+  if (k.id === 'paladino' && d.L >= 2) {
+    const free = slots.filter(x => x.left > 0 && !x.pact);
+    btns.push(`<div class="cp-act"><b>${icon('sun')} Destruição Divina</b><span class="cp-row">${free.length ? free.map(x => { const n = Math.min(5, 1 + x.lvl);
+      return `<button class="mini smite" data-act="smite" data-l="${x.lvl}" data-x="0">${ordinal(x.lvl)} · ${n}d8</button><button class="mini smite undead" data-act="smite" data-l="${x.lvl}" data-x="1">${ordinal(x.lvl)} contra morto-vivo/corruptor · ${n + 1}d8</button>`; }).join('')
+      : '<span class="muted small">Sem espaços livres: voltam no descanso longo.</span>'}</span><small class="muted">Gasta o espaço e rola o dano radiante.</small></div>`);
+  }
+  const cd = d.resources.find(r => r.n === 'Canalizar Divindade');
+  if (cd && sc) {
+    const opts = Object.entries(sc.features).filter(([lv]) => d.L >= +lv).flatMap(([, fs]) => fs).filter(([n]) => /^Canalizar Divindade:/.test(n));
+    const left = resLeft(c, cd);
+    if (opts.length) btns.push(`<div class="cp-act"><b>${icon('pentacle')} Canalizar Divindade <small class="muted">${left} de ${cd.max} · volta no descanso ${cd.rest}</small></b><span class="cp-row">${opts.map(([n, t]) => `<button class="mini" data-act="useRes" data-n="Canalizar Divindade" data-what="${esc(n.replace(/^Canalizar Divindade:\s*/, ''))}" ${left ? '' : 'disabled'}${tipText(n, t)}>${esc(n.replace(/^Canalizar Divindade:\s*/, ''))}</button>`).join('')}</span></div>`);
+  }
+  if (sc && sc.id === 'corruptor') { const v = Math.max(1, d.md.car + d.L); btns.push(`<div class="cp-act"><b>${icon('fire')} Bênção do Obscuro</b><span class="cp-row"><button class="mini" data-act="tempHp" data-v="${v}">Derrubei um inimigo: +${v} PV temporários</button></span>${p.temp ? `<small class="muted">Agora: ${p.temp} PV temporários (não somam; fica o maior).</small>` : ''}</div>`); }
+  const qk = d.quick.filter(q => /Marca do Caçador|Emboscador/.test(q.label));
+  if (qk.length) btns.push(`<div class="cp-act"><b>${icon('target')} Dano extra</b><span class="cp-row">${qk.map(q => `<button class="mini rollbtn dmg"${rollAttr(q.expr, q.label, { who: c.name, kind: 'dmg' })}>${esc(q.label)} +${esc(q.expr)}</button>`).join('')}</span><small class="muted">Some ao dano da arma quando acertar.</small></div>`);
+  const inv = d.groups.filter(g => g.picked.length && /Invoca|Dádiva|Pacto/.test(g.name));
+  if (inv.length) btns.push(`<div class="cp-act"><b>${icon('rune')} ${inv.map(g => esc(g.name)).join(' · ')}</b><span class="cp-row">${inv.flatMap(g => g.picked.map(n => { const o = g.options.find(x => x.n === n); return `<span class="chip"${tipText(n, o ? o.d : '')}>${esc(n)}</span>`; })).join('')}</span><small class="muted">Toque para ler o que cada uma faz.</small></div>`);
+  if (!tips.length && !btns.length) return '';
+  return `<div class="card class-panel" style="--cls:${k.color || 'var(--gold)'}">
+    <h2>${icon(k.icon || k.id)} Em jogo: ${esc(k.name)}${sc ? ' · ' + esc(sc.name) : ''}</h2>
+    ${btns.length ? `<div class="cp-acts">${btns.join('')}</div>` : ''}
+    ${tips.length ? `<div class="cp-tips">${tips.map(([t, x]) => `<div class="cp-tip"><b>${t}</b><span>${x}</span></div>`).join('')}</div>` : ''}</div>`;
 }
 
 TABS.jogo = { label: 'Em Jogo', icon: 'tabletop', render(c, d) {
@@ -206,13 +358,14 @@ TABS.jogo = { label: 'Em Jogo', icon: 'tabletop', render(c, d) {
     </div>
   </div>
 
+  ${spellPanel(c, d)}
+  ${classPanel(c, d)}
+
   <div class="card"><h2>${icon('clash')} Ataques</h2>${attacksTable(c, d)}</div>
 
-  ${sp && (sp.slots.length || sp.pact) || d.resources.length ? `<div class="card"><h2>${icon('mshield')} Espaços de magia e recursos <small class="muted">clique num marcador para gastar ou recuperar</small></h2>
+  ${d.resources.some(r => !r.spell) ? `<div class="card"><h2>${icon('mshield')} Recursos <small class="muted">toque num marcador para gastar ou recuperar</small></h2>
     <div class="res-grid">
-    ${sp && sp.pact ? `<div class="res"${tipText('Magia de Pacto', 'Espaços de magia de bruxo. Recuperam em descanso curto ou longo. Clique num marcador para gastar ou recuperar.')}><b>Magia de Pacto (${ordinal(sp.pact.lvl)})</b><span class="pips">${pips(sp.pact.n, Math.min(sp.pact.n, p.pact || 0), 'pact')}</span><small>descanso curto</small></div>` : ''}
-    ${sp ? sp.slots.map((n, i) => `<div class="res"${tipText(`Espaços de ${ordinal(i + 1)} nível`, 'Gasto ao conjurar uma magia deste nível (ou uma de nível menor ampliada). Recuperam em descanso longo. Clique num marcador para gastar ou recuperar.')}><b>${ordinal(i + 1)} nível</b><span class="pips">${pips(n, Math.min(n, p.slots[i + 1] || 0), 'slot', `data-l="${i + 1}"`)}</span></div>`).join('') : ''}
-    ${d.resources.map(r => { const used = Math.min(r.max, p.res[r.n] || 0); return `<div class="res"${tipText(r.n, featureDesc(c, d, r.n) || 'Recurso de classe. Clique num marcador para gastar ou recuperar.', `${r.max >= 99 ? 'usos ilimitados' : 'máximo ' + r.max} · recupera em descanso ${r.rest}`)}><b>${esc(r.n)}</b>${r.max <= 8
+    ${d.resources.filter(r => !r.spell).map(r => { const used = Math.min(r.max, p.res[r.n] || 0); return `<div class="res"${tipText(r.n, featureDesc(c, d, r.n) || ((d.rp.traits.find(([n]) => n === r.n) || [])[1]) || 'Recurso de classe. Clique num marcador para gastar ou recuperar.', `${r.max >= 99 ? 'usos ilimitados' : 'máximo ' + r.max} · recupera em descanso ${r.rest}`)}><b>${esc(r.n)}</b>${r.max <= 8
       ? `<span class="pips">${pips(r.max, used, 'res', `data-n="${esc(r.n)}" data-max="${r.max}"`)}</span>`
       : `<span class="counter-ctl"><button class="mini" data-act="resStep" data-n="${esc(r.n)}" data-max="${r.max}" data-d="1">−</button><b>${r.max >= 99 ? '∞' : r.max - used}</b><small>/ ${r.max >= 99 ? '∞' : r.max}</small><button class="mini" data-act="resStep" data-n="${esc(r.n)}" data-max="${r.max}" data-d="-1">+</button></span>`}
       ${r.n === LOH ? `<button class="mini" data-act="layHands" ${r.max - used <= 0 ? 'disabled' : ''}>${icon('potion')} Curar</button>` : ''}
@@ -312,7 +465,7 @@ Object.assign(ACT, {
 Object.assign(ACT, {
   // descrição da magia aberta logo abaixo dela (funciona no toque; uma por vez)
   spellPeek(el, c, ev) { if (ev) ev.preventDefault(); S.ui.spellPeek = S.ui.spellPeek === el.dataset.n ? '' : el.dataset.n; render(); return false; },
-  spellPick(el, c) { const arr = el.dataset.kind === 'cantrip' ? c.cantrips : c.spells; toggleIn(arr, el.dataset.n, !arr.includes(el.dataset.n)); S.ui.spellPeek = ''; },
+  spellPick(el, c) { if (el.dataset.kind === 'tomo') c.tomo = c.tomo || []; const arr = el.dataset.kind === 'cantrip' ? c.cantrips : el.dataset.kind === 'tomo' ? c.tomo : c.spells; toggleIn(arr, el.dataset.n, !arr.includes(el.dataset.n)); S.ui.spellPeek = ''; },
   hp(el, c) {
     const amt = Math.abs(+$('#hpAmt').value || 0);
     if (!amt) { toast('Digite um valor primeiro.'); return false; }
@@ -350,19 +503,64 @@ Object.assign(ACT, {
   pact(el, c) { const d = calc(c), max = d.spell.pact.n, avail = max - Math.min(max, c.play.pact || 0); c.play.pact = max - (+el.dataset.i < avail ? +el.dataset.i : +el.dataset.i + 1); },
   res(el, c) { const n = el.dataset.n, max = +el.dataset.max, avail = max - Math.min(max, c.play.res[n] || 0); c.play.res[n] = max - (+el.dataset.i < avail ? +el.dataset.i : +el.dataset.i + 1); },
   resStep(el, c) { const n = el.dataset.n, max = +el.dataset.max; c.play.res[n] = Math.max(0, Math.min(max, (c.play.res[n] || 0) + +el.dataset.d)); },
+  // Conjurar: abre a escolha de como pagar (espaço de cada nível, espaço de pacto, uso racial) com o efeito em cada nível
   cast(el, c) {
-    const s = SPELL_N.get(el.dataset.n), d = calc(c), sp = d.spell, p = c.play;
+    const s = SPELL_N.get(el.dataset.n), d = calc(c);
     if (!s) return false;
-    if (sp && sp.pact && s.l <= sp.pact.lvl && (p.pact || 0) < sp.pact.n) { p.pact = (p.pact || 0) + 1; toast(`${s.n}: gastou 1 espaço de pacto (${ordinal(sp.pact.lvl)} nível).`); }
-    else {
-      let lvl = 0;
-      if (sp) for (let l = s.l; l <= sp.slots.length; l++) if ((p.slots[l] || 0) < sp.slots[l - 1]) { lvl = l; break; }
-      if (!lvl) { toast('Sem espaços de magia disponíveis para esta magia.'); return false; }
-      p.slots[lvl] = (p.slots[lvl] || 0) + 1;
-      toast(`${s.n}: gastou 1 espaço de ${ordinal(lvl)} nível.`);
-    }
-    if (s.conc) { p.concDC = 0; p.conc = s.n; if (!p.cond.includes('Concentrando')) p.cond.push('Concentrando'); }
+    const tag = el.dataset.tag || '', opts = [], rr = racialRes(d, s), rx = racialOf(d, s), sp = d.spell;
+    const eff = lv => { const v = spellDmgFor(c, d, s, lv); return v ? `<b class="${s.dt === 'cura' ? 'okc' : ''}">${esc(v)}${s.dt ? ' ' + esc(s.dt) : ''}</b>` : ''; };
+    if (rr) { const lv = Math.max(s.l, racialUse(rx).lvl), left = resLeft(c, rr); opts.push(`<button class="cast-opt racial" data-act="castAt" data-n="${esc(s.n)}" data-src="racial" data-l="${lv}" ${left ? '' : 'disabled'}><span>Uso racial grátis<small>${ordinal(lv)} nível · ${left ? '1 uso disponível' : 'já usado hoje'}</small></span>${eff(lv)}</button>`); }
+    const bySlot = sp && s.l <= sp.maxLevel && (tag !== 'racial' || c.spells.includes(s.n) || sp.alwaysNames.has(s.n));
+    if (bySlot) slotList(c, d).filter(x => x.lvl >= s.l).forEach(x => opts.push(`<button class="cast-opt ${x.pact ? 'pact' : ''}" data-act="castAt" data-n="${esc(s.n)}" data-src="${x.pact ? 'pact' : 'slot'}" data-l="${x.lvl}" ${x.left ? '' : 'disabled'}><span>${x.pact ? 'Espaço de pacto' : 'Espaço de ' + ordinal(x.lvl) + ' nível'}<small>${ordinal(x.lvl)} nível · ${x.left} de ${x.max} ${x.max > 1 ? 'livres' : 'livre'}</small></span>${eff(x.lvl)}</button>`));
+    if (s.rit) opts.push(`<button class="cast-opt" data-act="castAt" data-n="${esc(s.n)}" data-src="ritual" data-l="${s.l}"><span>Como ritual<small>leva 10 minutos a mais · não gasta espaço</small></span>${eff(s.l)}</button>`);
+    openModal(`<h2>${icon('magic')} Conjurar ${esc(s.n)}</h2>
+      <p class="muted">${esc(s.t)} · ${esc(s.r)} · ${esc(s.d)}${s.conc ? ' · <b>concentração</b>' : ''}</p>
+      <p class="small">${esc(s.desc)}${s.up ? `<br><span class="muted">Em nível maior: ${esc(s.up)}.</span>` : ''}</p>
+      <h4>Como você vai pagar?</h4>
+      <div class="cast-opts">${opts.join('') || '<p class="muted">Você não tem como conjurar esta magia agora (sem espaços do nível dela).</p>'}</div>
+      ${s.conc && c.play.conc && c.play.conc !== s.n ? `<p class="conc-alert">${icon('magic')} Você está concentrado em <b>${esc(c.play.conc)}</b>: conjurar esta encerra aquela.</p>` : ''}
+      <div class="foot"><button class="ghost" data-act="closeModal">Cancelar</button></div>`);
+    return false;
   },
+  castAt(el, c) {
+    const s = SPELL_N.get(el.dataset.n), d = calc(c), p = c.play, lv = +el.dataset.l, src = el.dataset.src;
+    if (!s) return false;
+    let paid = '';
+    if (src === 'racial') { const r = racialRes(d, s); if (!r || !resLeft(c, r)) { toast('O uso racial já foi gasto: volta no descanso longo.'); return false; } p.res[r.n] = (p.res[r.n] || 0) + 1; paid = 'usou o uso racial grátis'; }
+    else if (src === 'pact') { if ((p.pact || 0) >= d.spell.pact.n) { toast('Sem espaços de pacto: peça um descanso curto.'); return false; } p.pact = (p.pact || 0) + 1; paid = `gastou 1 espaço de pacto (${ordinal(lv)} nível)`; }
+    else if (src === 'slot') { const max = d.spell.slots[lv - 1] || 0; if ((p.slots[lv] || 0) >= max) { toast(`Sem espaços de ${ordinal(lv)} nível.`); return false; } p.slots[lv] = (p.slots[lv] || 0) + 1; paid = `gastou 1 espaço de ${ordinal(lv)} nível`; }
+    else paid = 'conjurou como ritual';
+    if (s.conc) { p.concDC = 0; p.conc = s.n; if (!p.cond.includes('Concentrando')) p.cond.push('Concentrando'); }
+    const { atk, dc } = readySpells(c, d), dmg = spellDmgFor(c, d, s, lv);
+    const tempHp = s.en === 'Armor of Agathys' ? dmg : '';
+    if (s.en === 'Armor of Agathys') p.temp = Math.max(p.temp || 0, +dmg || 0);
+    const who = { who: c.name };
+    openModal(`<h2>${icon('magic')} ${esc(s.n)}${lv > s.l ? ` <small class="muted">no ${ordinal(lv)} nível</small>` : ''}</h2>
+      <p class="okc">✓ ${esc(c.name)} ${paid}.${s.conc ? ' Concentração marcada.' : ''}${s.en === 'Armor of Agathys' ? ` Ganhou ${esc(dmg)} PV temporários; quem o acertar corpo a corpo sofre ${esc(dmg)} de frio.` : ''}</p>
+      <div class="btn-row">
+        ${s.atk ? `<button class="rollbtn"${rollAttr(d20(atk), 'Ataque — ' + s.n, Object.assign({ dmg: dmg || '', dt: s.dt || '', kind: 'atk' }, who))}>${icon('d20')} Rolar ataque ${sgn(atk)}</button>` : ''}
+        ${s.save ? `<span class="tag">Alvo: resistência de ${ABIL_NAME[s.save]} contra CD ${dc}</span>` : ''}
+        ${dmg && !tempHp ? `<button class="rollbtn ${s.dt === 'cura' ? 'heal' : 'dmg'}"${rollAttr(dmg, (s.dt === 'cura' ? 'Cura — ' : 'Dano — ') + s.n + (lv > s.l ? ` (${ordinal(lv)})` : ''), Object.assign({ dt: s.dt || '', kind: 'dmg' }, who))}>${s.dt === 'cura' ? 'Rolar cura' : 'Rolar dano'} ${esc(dmg)}</button>` : ''}
+      </div>
+      <p class="muted small">${esc(firstSentence(s.desc, 200))}</p>
+      <div class="foot"><button class="primary" data-act="closeModal">Pronto</button></div>`);
+  },
+  smite(el, c) {
+    const d = calc(c), lv = +el.dataset.l, max = (d.spell && d.spell.slots[lv - 1]) || 0, p = c.play;
+    if ((p.slots[lv] || 0) >= max) { toast(`Sem espaços de ${ordinal(lv)} nível.`); return false; }
+    p.slots[lv] = (p.slots[lv] || 0) + 1;
+    const n = Math.min(5, 1 + lv) + (el.dataset.x === '1' ? 1 : 0);
+    const e = doRoll({ expr: n + 'd8', label: 'Destruição Divina' + (el.dataset.x === '1' ? ' contra morto-vivo/corruptor' : '') + ` (${ordinal(lv)})`, who: c.name, kind: 'dmg', dt: 'radiante' });
+    if (e && typeof cloudLogRoll === 'function') cloudLogRoll(e, {});
+    toast(`Destruição Divina: gastou 1 espaço de ${ordinal(lv)} nível. Some ${n}d8 radiante ao dano da arma (num crítico, dobre esses dados).`);
+  },
+  useRes(el, c) {
+    const d = calc(c), r = d.resources.find(x => x.n === el.dataset.n);
+    if (!r || !resLeft(c, r)) { toast(`${el.dataset.n}: sem usos agora.`); return false; }
+    c.play.res[r.n] = (c.play.res[r.n] || 0) + 1;
+    toast(`${r.n}${el.dataset.what ? ': ' + el.dataset.what : ''}. Volta no descanso ${r.rest}.`);
+  },
+  tempHp(el, c) { const v = +el.dataset.v || 0, before = c.play.temp || 0; c.play.temp = Math.max(before, v); toast(v > before ? `${c.name} agora tem ${v} PV temporários.` : `Você já tinha ${before} PV temporários (não somam; fica o maior).`); },
   concClear(el, c) { c.play.concDC = 0; },
   delExtraSpell(el, c) { c.extraSpells = (c.extraSpells || []).filter(n => n !== el.dataset.n); },
   print() { S.ui.view = 'char'; S.ui.tab = 'ficha'; render(); setTimeout(() => window.print(), 80); return false; }
@@ -370,6 +568,7 @@ Object.assign(ACT, {
 const toggleIn = (arr, v, on) => { const i = arr.indexOf(v); if (on && i < 0) arr.push(v); if (!on && i >= 0) arr.splice(i, 1); };
 Object.assign(CH, {
   cantrip(el, c) { toggleIn(c.cantrips, el.dataset.n, el.checked); },
+  tomo(el, c) { c.tomo = c.tomo || []; toggleIn(c.tomo, el.dataset.n, el.checked); },
   npcFlag(el, c) {
     if (CLOUD && !isAdmin()) return false;
     c.npc = el.checked;

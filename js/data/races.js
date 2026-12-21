@@ -231,6 +231,7 @@ RACES.push(
     size: 'Médio ou Pequeno', speed: 10.5, speeds: { escalada: 10.5 }, asiFlex: true, darkvision: 18,
     langs: 'Comum e um idioma à escolha', skillChoice: { n: 2, from: 'any' },
     attacks: [{ n: 'Mordida Vampírica', dmg: '1d4', dt: 'perfurante', abil: 'con' }],
+    resources: [{ n: 'Mordida Fortalecedora', max: 'pb', rest: 'longo' }],
     traits: [
       ['Tipo de Criatura', 'Humanoide. Meio-vivo, preso entre a vida e a morte, com uma fome que precisa saciar (sangue, sonhos, energia vital…).'],
       ['Legado Ancestral', 'Duas perícias à escolha. Se substituir uma raça, pode manter as perícias e os deslocamentos de escalada, voo ou natação dela.'],

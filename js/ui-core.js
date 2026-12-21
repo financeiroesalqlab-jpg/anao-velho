@@ -1,6 +1,6 @@
 // Núcleo da interface: estado, ícones, tooltips, dados, barra lateral e moldura do personagem.
 'use strict';
-const APP_VERSION = '2.14.5';   // atualizar junto com package.json
+const APP_VERSION = '2.15.0';   // atualizar junto com package.json
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -291,6 +291,7 @@ function pending(c, d) {
     if (st.cantrips < d.spell.cantrips) add('magias', `Truques: falta escolher ${d.spell.cantrips - st.cantrips}`, 'cantrips');
     if (st.spells < d.spell.limit) add('magias', `${d.spell.limitLabel}: falta escolher ${d.spell.limit - st.spells}`, 'spells');
   }
+  if (typeof tomeOn === 'function' && tomeOn(c)) { const n = (c.tomo || []).filter(x => SPELL_N.get(x)).length; if (n < 3) add('magias', `Livro das Sombras (Pacto do Tomo): falta escolher ${3 - n} truque${3 - n > 1 ? 's' : ''}`, 'tomo'); }
   return out;
 }
 

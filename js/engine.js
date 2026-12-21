@@ -32,7 +32,7 @@ function blankChar() {
     hpGains: [], asi: {}, choices: {},
     armor: 'nenhuma', shield: false, acBonus: 0,
     weapons: [], inventory: [], coins: { pl: 0, po: 0, pe: 0, pp: 0, pc: 0 },
-    spells: [], cantrips: [], extraSpells: [], arcanum: {}, secrets: false,
+    spells: [], cantrips: [], extraSpells: [], tomo: [], arcanum: {}, secrets: false,
     play: { hp: null, temp: 0, concDC: 0, slots: {}, pact: 0, res: {}, cond: [], exh: 0, ds: 0, df: 0, insp: false, hd: 0, conc: '' },
     persona: { tracos: '', ideais: '', vinculos: '', defeitos: '' }
   };
@@ -90,7 +90,7 @@ function raceProps(c) {
     race: r, sub: s, name: s ? s.name : r.name, asi, asiFlex: parts.some(p => p.asiFlex), asiChoice: (s && s.asiChoice) || r.asiChoice || null,
     traits: cat('traits'), skillProf: cat('skillProf'), skillChoice: normChoice((s && s.skillChoice) || r.skillChoice), resist: cat('resist'),
     darkvision: Math.max(0, ...parts.map(p => p.darkvision || 0)), speed: (s && s.speed) || r.speed || 9, speeds: Object.assign({}, r.speeds, s && s.speeds),
-    spells: cat('spells'), attacks: cat('attacks'), hpPerLevel: parts.reduce((n, p) => n + (p.hpPerLevel || 0), 0), ac: (s && s.ac) || r.ac || null,
+    spells: cat('spells'), attacks: cat('attacks'), resources: cat('resources'), hpPerLevel: parts.reduce((n, p) => n + (p.hpPerLevel || 0), 0), ac: (s && s.ac) || r.ac || null,
     cantripChoice: (s && s.cantripChoice) || r.cantripChoice || null, feat: parts.some(p => p.feat), dragonChoice: parts.some(p => p.dragonChoice),
     size: (s && s.size) || r.size, langs: (s && s.langs) || r.langs
   };
@@ -222,6 +222,23 @@ function spellDamage(s, L, castMod) {
   }
   return dmg.replace('MOD', String(Math.max(0, castMod || 0))).replace('+0', '');
 }
+// dano/cura conjurando num espaço acima do nível da magia (lê o "+1d8 por nível de espaço acima do 1º" do campo up)
+function spellDamageAt(s, L, castMod, slot) {
+  const dmg = spellDamage(s, L, castMod);
+  if (!dmg || !slot || !s.l || slot <= s.l || !s.up) return dmg;
+  const m = /^\+(\d+)(d\d+)?\b[^.;]*?por nível de espaço acima/i.exec(s.up);
+  if (!m) return dmg;
+  let n = +m[1] * (slot - s.l);
+  if (m[2]) {
+    const cap = /máximo (\d+)d/i.exec(s.up), re = new RegExp('^(\\d+)' + m[2] + '(?!\\d)');
+    if (re.test(dmg)) return dmg.replace(re, (_, a) => Math.min(cap ? +cap[1] : 99, +a + n) + m[2]);
+    return dmg + '+' + n + m[2];
+  }
+  return /^\d+$/.test(dmg) ? String(+dmg + n) : dmg + '+' + n;
+}
+// magias raciais "1×/descanso longo": nível em que saem (ex.: "2º nível") e se gastam um uso próprio
+const racialUse = x => ({ perDay: /1×\/descanso longo/.test(x.note || ''), lvl: +((/(\d)º nível/.exec(x.note || '') || [])[1] || 0) || (x.spell ? x.spell.l : 0) });
+const racialResName = s => s.n + ' (racial)';
 
 // ---------------------------------------------------------------- cálculo completo
 function calc(c) {
@@ -345,8 +362,11 @@ function calc(c) {
   const resources = [...(k.resources || []), ...((sc && sc.resources) || [])].filter(r => L >= (r.lvl || 1)).map(r => ({
     n: r.n, max: resValue(r.max, L, md, pb), rest: r.shortAt && L >= r.shortAt ? 'curto' : r.rest
   })).filter(r => r.max > 0);
+  // recursos da raça (ex.: Mordida Fortalecedora do dhampir) e magias raciais de 1×/descanso longo
+  (rp.resources || []).filter(r => L >= (r.lvl || 1)).forEach(r => { const max = resValue(r.max, L, md, pb); if (max > 0) resources.push({ n: r.n, max, rest: r.rest, race: true }); });
   const extras = [...(k.extras || []), ...((sc && sc.extras) || [])].map(x => ({ label: x.label, value: extraValue(x, L), at: l => extraValue(x, l) }));
   const racialSpells = rp.spells.filter(s => L >= (s.lvl || 1)).map(s => ({ spell: spellEn(s.en), note: s.note || '' }));
+  racialSpells.forEach(x => { if (x.spell && !x.spell.missing && x.spell.l > 0 && racialUse(x).perDay) resources.push({ n: racialResName(x.spell), max: 1, rest: 'longo', spell: x.spell, race: true }); });
   // subclasses sem conjuração que mesmo assim concedem magias (Caminho da Sombra, Alma Solar…)
   const subSpells = !spell && sc && sc.spells ? Object.entries(sc.spells).filter(([lv]) => L >= +lv).flatMap(([, arr]) => arr.map(spellEn)).filter(s => !s.missing) : [];
 
@@ -378,7 +398,8 @@ function buildAttacks(c, d) {
     const has = p => props.some(x => x.split(':')[0] === p);
     const finesse = has('acuidade'), two = has('duas_maos'), heavy = has('pesada');
     const monkWeapon = monk && !d.armor.type && !c.shield && (w.id === 'desarmado' || w.id === 'espada_curta' || (w.cat === 'simples' && !w.rng && !two && !heavy));
-    let abil = e.abil && e.abil !== 'auto' ? e.abil : w.rng ? 'des' : (finesse || monkWeapon) ? (md.des > md.for ? 'des' : 'for') : 'for';
+    const autoAbil = w.rng ? 'des' : (finesse || monkWeapon) ? (md.des > md.for ? 'des' : 'for') : 'for';
+    const abil = e.abil && e.abil !== 'auto' ? e.abil : autoAbil;
     const prof = e.prof === undefined || e.prof === null ? weaponProficient(d, w) : !!e.prof;
     const bonus = +e.bonus || 0;
     const vers = props.find(x => x.startsWith('versatil:'));
@@ -392,6 +413,7 @@ function buildAttacks(c, d) {
     if (!w.rng && !two && !(e.two && vers) && w.id !== 'desarmado' && styles.includes('duelismo')) { dmgBonus += 2; notes.push('Duelismo +2'); }
     if (has('arremesso') && styles.includes('arremesso')) notes.push('Arremesso +2 de dano');
     if (!prof) notes.push('sem proficiência');
+    if (abil !== autoAbil && !(finesse && (abil === 'des' || abil === 'for'))) notes.unshift(`⚠ usa ${ABIL_SHORT[abil]} (o normal seria ${ABIL_SHORT[autoAbil]}; troque na aba Equipamento se não for de propósito)`);
     props.forEach(p => { const [id, v] = p.split(':'); notes.push((WEAPON_PROP[id] || [id])[0] + (v ? ` (${v})` : '')); });
     return { uid: e.uid || w.id, name: (e.name || w.n) + (bonus ? ` ${sgn(bonus)}` : ''), hit, dmg: dice + plus(dmgBonus), dt: w.dt, abil, prof, bonus, notes: notes.join(', '), weapon: w };
   };
@@ -412,7 +434,9 @@ function buildAttacks(c, d) {
 function quickRolls(c, d) {
   const { k, L, md } = d, out = [];
   if (k.id === 'ladino') out.push({ label: 'Ataque Furtivo', expr: Math.ceil(L / 2) + 'd6' });
-  if (k.id === 'paladino' && L >= 2) out.push({ label: 'Destruição Divina (1º)', expr: '2d8' }, { label: 'Destruição Divina (2º)', expr: '3d8' });
+  if (k.id === 'paladino' && L >= 2) out.push({ label: 'Destruição Divina (1º)', expr: '2d8' }, { label: 'Destruição Divina (2º)', expr: '3d8' }, { label: 'Destruição Divina contra morto-vivo ou corruptor (1º)', expr: '3d8' });
+  if ([...c.spells, ...c.extraSpells || []].includes('Marca do Caçador')) out.push({ label: 'Marca do Caçador', expr: '1d6' });
+  if (d.sc && d.sc.id === 'andarilho_sombras') out.push({ label: 'Emboscador Temível (1º turno)', expr: '1d8' });
   if (k.id === 'guerreiro') out.push({ label: 'Retomar o Fôlego', expr: '1d10+' + L });
   if (k.id === 'bardo') out.push({ label: 'Inspiração de Bardo', expr: '1' + extraValue(k.extras[0], L) });
   if (k.id === 'barbaro') out.push({ label: 'Dano de Fúria', expr: String(L >= 16 ? 4 : L >= 9 ? 3 : 2) });
