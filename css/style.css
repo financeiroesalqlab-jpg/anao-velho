@@ -1458,3 +1458,41 @@ body.map-full.open-dock #scrim { display: block; inset: 0; z-index: 975; }
   .spells-play .lvl-row { padding: 6px 2px 2px; border-bottom: none; }
   .spells-play .lvl-row td { flex: 1 0 100%; padding: 4px 0; }
 }
+
+/* ---------------------------------------------------------------- Recursos exclusivos dos PJs (2.16) */
+.xf-panel { border-top: 3px solid var(--cls); background: linear-gradient(180deg, color-mix(in srgb, var(--cls) 7%, var(--panel)), var(--panel) 160px); }
+.xf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.xf-mod { padding: 12px 14px; border-radius: 12px; background: #131017; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.xf-mod.wide { grid-column: 1 / -1; }
+.xf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.xf-head > b { font: 700 16px var(--title); color: var(--gold2); display: flex; align-items: center; gap: 7px; }
+.xf-q { white-space: nowrap; }
+.xf-tag { margin: -4px 0 0; font-style: italic; color: var(--muted); font-size: 14.5px; }
+.xf-how { padding: 10px 12px; border-radius: 9px; background: #1c1622; border: 1px dashed var(--gold-d); font-size: 15px; line-height: 1.4; }
+.xf-how p { margin: 0 0 6px; } .xf-how ul, .xf-how ol { margin: 4px 0 6px; padding-left: 20px; } .xf-how li { margin: 2px 0; }
+.xf-body { display: flex; flex-direction: column; gap: 8px; }
+.xf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.xf-alert { display: block; line-height: 1.6; padding: 8px 11px; border-radius: 9px; background: #2a1613; border: 1px solid #a8452f; }
+.xf-alert.ok { background: #12241a; border-color: #2c6846; }
+.xf-alert .mini { margin-left: 6px; }
+.xf-alert.enc { display: flex; justify-content: space-between; gap: 10px; background: #1d1730; border-color: #8e6bd1; align-items: flex-start; }
+.xf-alert.enc p { margin: 3px 0 0; color: var(--muted); }
+.xf-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.fome-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.fome-seg { height: 16px; padding: 0; border-radius: 4px; background: #1c1720; border: 1px solid var(--line2); cursor: pointer; }
+.fome-seg.on.f0 { background: #3f6b4f; } .fome-seg.on.f1 { background: #8a7a32; } .fome-seg.on.f2 { background: #a5602a; } .fome-seg.on.f3 { background: #b03a32; } .fome-seg.on.f4 { background: #e0263c; box-shadow: 0 0 10px rgba(224, 38, 60, .6); }
+.fome-txt { margin: 0; font-size: 15px; }
+.xf-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.contratos { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.contrato { display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 9px; background: #1a1520; border: 1px solid var(--line); border-left: 4px solid var(--gold); }
+.contrato p { margin: 4px 0 0; font-size: 14.5px; }
+.contrato.st-cumprido { border-left-color: var(--ok); } .contrato.st-quebrado { border-left-color: var(--blood2); opacity: .85; } .contrato.st-cobrado { border-left-color: #8e6bd1; }
+.ct-ctl { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.ct-ctl select { width: auto; }
+.xf-roll { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; background: #1a1520; border: 1px solid var(--gold-d); margin: 6px 0; }
+.xf-roll > b { font: 700 28px var(--title); color: var(--gold2); min-width: 44px; text-align: center; }
+.xf-beam { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.xf-beam .xf-roll { flex: 1; }
+.xf-total { font-size: 18px; } .xf-total b { font: 700 26px var(--title); color: var(--gold2); }
+.cast-opt.undead { border-color: #6aa3d8; } .cast-opt.undead span { color: #bcd8f2; }
+@media (max-width: 600px) { .xf-grid { grid-template-columns: 1fr; } .contrato { flex-direction: column; } .ct-ctl { flex-direction: row; align-items: center; } }

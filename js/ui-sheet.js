@@ -360,6 +360,7 @@ TABS.jogo = { label: 'Em Jogo', icon: 'tabletop', render(c, d) {
 
   ${spellPanel(c, d)}
   ${classPanel(c, d)}
+  ${typeof exclusivePanel === 'function' ? exclusivePanel(c, d) : ''}
 
   <div class="card"><h2>${icon('clash')} Ataques</h2>${attacksTable(c, d)}</div>
 
@@ -533,7 +534,7 @@ Object.assign(ACT, {
     if (s.conc) { p.concDC = 0; p.conc = s.n; if (!p.cond.includes('Concentrando')) p.cond.push('Concentrando'); }
     const { atk, dc } = readySpells(c, d), dmg = spellDmgFor(c, d, s, lv);
     const tempHp = s.en === 'Armor of Agathys' ? dmg : '';
-    if (s.en === 'Armor of Agathys') p.temp = Math.max(p.temp || 0, +dmg || 0);
+    if (s.en === 'Armor of Agathys') { p.temp = Math.max(p.temp || 0, +dmg || 0); c.xf = c.xf || {}; c.xf.agathys = +dmg || 0; }
     const who = { who: c.name };
     openModal(`<h2>${icon('magic')} ${esc(s.n)}${lv > s.l ? ` <small class="muted">no ${ordinal(lv)} nível</small>` : ''}</h2>
       <p class="okc">✓ ${esc(c.name)} ${paid}.${s.conc ? ' Concentração marcada.' : ''}${s.en === 'Armor of Agathys' ? ` Ganhou ${esc(dmg)} PV temporários; quem o acertar corpo a corpo sofre ${esc(dmg)} de frio.` : ''}</p>

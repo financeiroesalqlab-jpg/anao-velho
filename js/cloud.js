@@ -461,7 +461,7 @@ function onRemoteCamp(p) {
 }
 
 // ---------------------------------------------------------------- permissões na interface
-const READ_OK = new Set(['selChar', 'selAdv', 'goTab', 'dockTab', 'rollMode', 'trayAdd', 'trayDel', 'trayMod', 'trayClear', 'trayRoll', 'closeRoll', 'rules', 'about',
+const READ_OK = new Set(['selChar', 'xfHow', 'selAdv', 'goTab', 'dockTab', 'rollMode', 'trayAdd', 'trayDel', 'trayMod', 'trayClear', 'trayRoll', 'closeRoll', 'rules', 'about',
   'closeModal', 'print', 'exportChar', 'exportAll', 'newChar', 'dupChar', 'joinCamp', 'logout', 'cloudReload', 'copyCode', 'importFile', 'levelup', 'advTest', 'advGroupRoll', 'toggleW', 'spellPeek', 'goPend', 'pendToggle', 'partToggle', 'docOpen', 'sceneGo',
   'advTab', 'goHome', 'leaveGo', 'pickInfo', 'sceneInfo', 'rollSecret', 'mapSel', 'mapZoom', 'mapFull', 'mapInfo', 'drawer', 'spellOpen', 'goTab']);
 function cloudBlocks(act, el) {

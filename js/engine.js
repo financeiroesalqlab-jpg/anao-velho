@@ -32,7 +32,7 @@ function blankChar() {
     hpGains: [], asi: {}, choices: {},
     armor: 'nenhuma', shield: false, acBonus: 0,
     weapons: [], inventory: [], coins: { pl: 0, po: 0, pe: 0, pp: 0, pc: 0 },
-    spells: [], cantrips: [], extraSpells: [], tomo: [], arcanum: {}, secrets: false,
+    spells: [], cantrips: [], extraSpells: [], tomo: [], arcanum: {}, secrets: false, xf: {},
     play: { hp: null, temp: 0, concDC: 0, slots: {}, pact: 0, res: {}, cond: [], exh: 0, ds: 0, df: 0, insp: false, hd: 0, conc: '' },
     persona: { tracos: '', ideais: '', vinculos: '', defeitos: '' }
   };
