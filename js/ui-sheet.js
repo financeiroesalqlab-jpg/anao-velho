@@ -215,6 +215,7 @@ TABS.jogo = { label: 'Em Jogo', icon: 'tabletop', render(c, d) {
     ${d.resources.map(r => { const used = Math.min(r.max, p.res[r.n] || 0); return `<div class="res"${tipText(r.n, featureDesc(c, d, r.n) || 'Recurso de classe. Clique num marcador para gastar ou recuperar.', `${r.max >= 99 ? 'usos ilimitados' : 'máximo ' + r.max} · recupera em descanso ${r.rest}`)}><b>${esc(r.n)}</b>${r.max <= 8
       ? `<span class="pips">${pips(r.max, used, 'res', `data-n="${esc(r.n)}" data-max="${r.max}"`)}</span>`
       : `<span class="counter-ctl"><button class="mini" data-act="resStep" data-n="${esc(r.n)}" data-max="${r.max}" data-d="1">−</button><b>${r.max >= 99 ? '∞' : r.max - used}</b><small>/ ${r.max >= 99 ? '∞' : r.max}</small><button class="mini" data-act="resStep" data-n="${esc(r.n)}" data-max="${r.max}" data-d="-1">+</button></span>`}
+      ${r.n === LOH ? `<button class="mini" data-act="layHands" ${r.max - used <= 0 ? 'disabled' : ''}>${icon('potion')} Curar</button>` : ''}
       <small>descanso ${r.rest}</small></div>`; }).join('')}
     </div></div>` : ''}
 
@@ -278,6 +279,36 @@ function applyHp(c, d, mode, amt) {
   } else if (mode === 'heal') { if (p.hp === 0) { p.ds = 0; p.df = 0; } p.hp = Math.min(d.hp, p.hp + amt); }
   else p.temp = Math.max(p.temp || 0, amt);
 }
+// Cura pelas Mãos (paladino): gasta da reserva quantos pontos quiser de uma vez; em si mesmo, já soma aos PV
+const LOH = 'Cura pelas Mãos (PV)';
+const lohLeft = (c, d) => { const r = d.resources.find(x => x.n === LOH); return r ? r.max - Math.min(r.max, c.play.res[LOH] || 0) : 0; };
+Object.assign(ACT, {
+  layHands(el, c) {
+    const d = calc(c), left = lohLeft(c, d), falta = Math.max(0, d.hp - c.play.hp);
+    if (left <= 0) { toast('A reserva de Cura pelas Mãos acabou: volta no descanso longo.'); return false; }
+    openModal(`<h2>${icon('potion')} Cura pelas Mãos</h2>
+      <p>Reserva: <b>${left}</b> PV. Ação: toque numa criatura e cure quantos PV quiser da reserva.</p>
+      <label>Quantos PV curar?</label><input id="lohAmt" type="number" min="1" max="${left}" value="${Math.min(left, falta || left)}" inputmode="numeric">
+      <p class="muted small">Em você: a cura já entra nos seus PV (faltam ${falta}). Em outra pessoa: o site só desconta da reserva; ela soma os PV na ficha dela. Curar uma doença ou um veneno gasta 5 pontos.</p>
+      <div class="foot"><button class="ghost" data-act="closeModal">Cancelar</button>
+        ${left >= 5 ? '<button class="ghost" data-act="layHandsGo" data-t="cure">Curar doença/veneno (5)</button>' : ''}
+        <button data-act="layHandsGo" data-t="other">Em outra pessoa</button>
+        <button class="primary" data-act="layHandsGo" data-t="self">Em mim</button></div>`);
+    return false;
+  },
+  layHandsGo(el, c) {
+    const d = calc(c), left = lohLeft(c, d), t = el.dataset.t;
+    const amt = t === 'cure' ? 5 : Math.floor(+($('#lohAmt') || {}).value || 0);
+    if (amt < 1) { toast('Digite quantos PV curar.'); return false; }
+    if (amt > left) { toast(`A reserva só tem ${left} PV.`); return false; }
+    c.play.res[LOH] = (c.play.res[LOH] || 0) + amt;
+    if (t === 'self') applyHp(c, d, 'heal', amt);
+    closeModal();
+    toast(t === 'self' ? `${c.name} curou ${amt} PV em si mesmo. Reserva: ${left - amt}.`
+      : t === 'cure' ? `5 pontos gastos para curar uma doença ou um veneno. Reserva: ${left - 5}.`
+      : `${amt} PV de cura para outra pessoa (ela soma na ficha dela). Reserva: ${left - amt}.`);
+  }
+});
 Object.assign(ACT, {
   // descrição da magia aberta logo abaixo dela (funciona no toque; uma por vez)
   spellPeek(el, c, ev) { if (ev) ev.preventDefault(); S.ui.spellPeek = S.ui.spellPeek === el.dataset.n ? '' : el.dataset.n; render(); return false; },
